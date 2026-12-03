@@ -1111,6 +1111,7 @@ namespace YARG.Gameplay
             InvalidateScores("Menu.Toast.NoFailScore");
 
             EngineManager.NoFailChanged(mode != NoFailMode.Off);
+            _failMeter.UpdateNoFailSubscription();
             _failMeter.SetActive(mode != NoFailMode.NoMeter && !IsPractice);
         }
 
