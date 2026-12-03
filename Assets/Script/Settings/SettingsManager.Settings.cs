@@ -315,6 +315,10 @@ namespace YARG.Settings
             public SliderSetting InputPollingFrequency { get; } = new(250f, 60f, 1000f,
                 (value) => InputSystem.pollingFrequency = value
             );
+            public ToggleSetting SkipIntroSilence { get; } = new(true);
+            public SliderSetting IntroAudioLeadIn { get; } = new(1f, 0f, 5f);
+            public SliderSetting IntroNoteLeadIn { get; } = new(2f, 0f, 8f);
+
             public ToggleSetting VoiceActivatedVocalStarPower { get; } = new(true);
             public ToggleSetting EnablePracticeSP { get; } = new(false);
             public SliderSetting PracticeRestartDelay { get; } = new(2f, 0.5f, 5f);

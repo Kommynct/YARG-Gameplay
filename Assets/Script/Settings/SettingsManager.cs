@@ -72,6 +72,9 @@ namespace YARG.Settings
                 nameof(Settings.EnablePracticeSP),
                 nameof(Settings.PracticeRestartDelay),
                 nameof(Settings.NoFail),
+                nameof(Settings.SkipIntroSilence),
+                nameof(Settings.IntroAudioLeadIn),
+                nameof(Settings.IntroNoteLeadIn),
                 nameof(Settings.LearningGuides),
                 nameof(Settings.ReduceNoteSpeedByDifficulty),
 
