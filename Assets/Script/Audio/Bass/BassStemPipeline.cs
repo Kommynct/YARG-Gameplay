@@ -248,7 +248,8 @@ namespace YARG.Audio.BASS
             }
 
             int stride = info.Channels;
-            int blockSize = samples.Length / stride * stride;
+            int framesPerBlock = Math.Min(samples.Length / stride, Math.Max(1, info.Frequency / 20));
+            int blockSize = framesPerBlock * stride;
             long sampleLimit = (long) Math.Ceiling(limit * info.Frequency) * stride;
             long originalPosition = Bass.ChannelGetPosition(handle);
             if (originalPosition < 0 || (originalPosition != 0 && !Bass.ChannelSetPosition(handle, 0)))
@@ -277,10 +278,9 @@ namespace YARG.Audio.BASS
                         break;
                     }
 
-                    int first = IntroSilence.FirstNonSilentSample(samples, count);
-                    if (first >= 0)
+                    if (!IntroSilence.IsSilent(samples, count, stride))
                     {
-                        onset = ((position + first) / stride) / (double) info.Frequency;
+                        onset = (position / stride) / (double) info.Frequency;
                         break;
                     }
 
