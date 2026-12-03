@@ -1,8 +1,13 @@
 name: Linux AppImage
 on:
-  workflow_dispatch:
+  workflow_dispatch: {}
   push:
     tags: ['yarg-gameplay-v*']
+    branches: [combined]
+    paths:
+      - '.github/workflows/linux-appimage.yml'
+      - '.github/workflows/linux-vlc-runtime.yml'
+      - 'scripts/AppImage/**'
 permissions:
   contents: read
 concurrency:
@@ -85,6 +90,8 @@ jobs:
           for package in "${packages[@]}"; do [[ "$package" =~ ^[a-z0-9][a-z0-9+.:_-]*$ ]]; done
           sudo apt-get install -y "${packages[@]}"
       - name: Verify services before attempting the player build
+        env:
+          DOTNET_TieredCompilation: '0'
         run: |
           dotnet build Tests/RemoteLibrary/Compatibility.csproj
           dotnet run --project Tests/RemoteLibrary/RemoteLibrary.Tests.csproj

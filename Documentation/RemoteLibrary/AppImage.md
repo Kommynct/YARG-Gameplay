@@ -47,7 +47,7 @@ The workflow's `--yarg-package-check` verifies package contents and helper start
 ## Cloud launch check
 
 After the build succeeds, run **Linux AppImage launch check** on
-`remote-music-library`, providing the successful build's numeric Actions run ID
+`combined`, providing the successful build's numeric Actions run ID
 as `build_run`. It downloads that run's real AppImage and checks its checksums,
 then launches it for 90 seconds on a GitHub Ubuntu runner with an isolated Xvfb
 display and Mesa software OpenGL. Inspect the `Linux-AppImage-launch-<run>`
