@@ -1,12 +1,8 @@
-name: Linux test AppImage
+name: Linux AppImage
 on:
   workflow_dispatch:
   push:
-    branches: [remote-music-library]
-    paths:
-      - '.github/workflows/linux-appimage.yml'
-      - '.github/workflows/linux-vlc-runtime.yml'
-      - 'scripts/AppImage/**'
+    tags: ['yarg-gameplay-v*']
 permissions:
   contents: read
 concurrency:
@@ -18,6 +14,13 @@ jobs:
     runs-on: ubuntu-22.04
     timeout-minutes: 5
     steps:
+      - name: Verify the release commit is on combined
+        if: github.ref_type == 'tag'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          status=$(gh api "repos/$GITHUB_REPOSITORY/compare/$GITHUB_SHA...combined" --jq '.status')
+          [[ "$status" == identical || "$status" == ahead ]]
       - name: Check activation configuration without printing secrets
         env:
           UNITY_LICENSE: ${{ secrets.UNITY_LICENSE }}
@@ -85,6 +88,13 @@ jobs:
         run: |
           dotnet build Tests/RemoteLibrary/Compatibility.csproj
           dotnet run --project Tests/RemoteLibrary/RemoteLibrary.Tests.csproj
+          if [[ -d Tests/Gameplay ]]; then
+            for project in Tests/Gameplay/*/*.Tests.csproj; do
+              dotnet run --configuration Release --project "$project"
+            done
+            dotnet test YARG.Core/YARG.Core.UnitTests/YARG.Core.UnitTests.csproj \
+              --configuration Release --filter 'FullyQualifiedName~YARG.Core.UnitTests.Engine'
+          fi
       - name: Restore exact Unity NuGet package cache
         id: nuget-cache
         uses: actions/cache/restore@v4
@@ -151,7 +161,11 @@ jobs:
           chmod +x dist/*.AppImage
           APPIMAGE_EXTRACT_AND_RUN=1 dist/*.AppImage --yarg-package-check
           (cd dist && sha256sum --check SHA256SUMS)
-      - name: Upload test AppImage with notices and corresponding source
+      - name: Give the AppImage a stable release download name
+        run: |
+          mv dist/YARG-RemoteLibrary-*-x86_64.AppImage dist/YARG-Gameplay-x86_64.AppImage
+          (cd dist && sha256sum BUILD-INFO.json 65-santroller-hidraw.rules *.AppImage *.tar.gz > SHA256SUMS)
+      - name: Upload AppImage with notices and corresponding source
         uses: actions/upload-artifact@v4
         with:
           name: YARG-Linux-test-AppImage-${{ github.sha }}
@@ -170,3 +184,21 @@ jobs:
             Library/YargAudioBuild.log
           if-no-files-found: ignore
           retention-days: 7
+  publish:
+    if: github.ref_type == 'tag'
+    needs: build
+    runs-on: ubuntu-22.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: YARG-Linux-test-AppImage-${{ github.sha }}
+          path: dist
+      - name: Publish the verified AppImage and corresponding source
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          (cd dist && sha256sum --check SHA256SUMS)
+          gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --verify-tag \
+            --title "YARG Gameplay ${GITHUB_REF_NAME#yarg-gameplay-v}" --generate-notes dist/*

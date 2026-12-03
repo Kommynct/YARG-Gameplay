@@ -1,10 +1,10 @@
-# GitHub-hosted Linux test AppImage
+# GitHub-hosted Linux AppImage
 
-The **Linux test AppImage** workflow builds on GitHub's Ubuntu runner. It does not compile or run Unity on the user's computer. It builds the actual YARG player from this fork with Unity 6000.3.5f2, then packages that player. A separate cached job builds the pinned VLC 4 runtime required by the existing native video plugin. It refuses to produce an AppImage if a real Unity ELF player, UnityPlayer.so, game data, or the chart-plugin assets are missing.
+The **Linux AppImage** workflow builds on GitHub's Ubuntu runner. It does not compile or run Unity on the user's computer. It builds the actual YARG player from this fork with Unity 6000.3.5f2, then packages that player. A separate cached job builds the pinned VLC 4 runtime required by the existing native video plugin. It refuses to produce an AppImage if a real Unity ELF player, UnityPlayer.so, game data, or the chart-plugin assets are missing.
 
 ## Required Unity activation
 
-GameCI requires an activated Unity license. Configure these under [repository Actions secrets](https://github.com/minkytown/YARG/settings/secrets/actions):
+GameCI requires an activated Unity license. Configure these under [repository Actions secrets](https://github.com/Kommynct/YARG-Gameplay/settings/secrets/actions):
 
 - `UNITY_EMAIL`: Unity account email.
 - `UNITY_PASSWORD`: Unity account password.
@@ -12,19 +12,19 @@ GameCI requires an activated Unity license. Configure these under [repository Ac
 
 Alternatively, set repository variable `UNITY_LICENSING_SERVER` to an authorized Unity licensing server reachable by the runner. Do not paste passwords or license contents into chat, source, issue comments or logs. Follow the supported [GameCI activation instructions](https://game.ci/docs/github/activation/) for the account's license type. This is a one-time account/licensing requirement; a valid license cannot be generated from a GitHub login. Do not use another project's license or bypass activation.
 
-The first job validates that this configuration exists, without printing secret values. It fails with the missing secret names instead of spending runner time downloading an editor that cannot activate. Once configured, run **Actions → Linux test AppImage → Run workflow**, selecting `remote-music-library`. The workflow also starts when its build/packaging configuration is pushed to this branch.
+The first job validates that this configuration exists, without printing secret values. It fails with the missing secret names instead of spending runner time downloading an editor that cannot activate. Once configured, run **Actions → Linux AppImage → Run workflow** and select `combined` or an individual feature branch. Manual runs build a test artifact. Push a version tag matching `yarg-gameplay-v*` on a commit in `combined` to build and publish a GitHub Release with the verified AppImage and its corresponding source. The tag must be new.
 
 ## Artifact and runtime
 
 A successful build uploads an Actions artifact containing:
 
-- `YARG-RemoteLibrary-<commit>-x86_64.AppImage`.
+- `YARG-Gameplay-x86_64.AppImage`.
 - `SHA256SUMS` and `BUILD-INFO.json` identifying the actual source revision.
 - A matching corresponding-source archive for YARG/Core and the redistributed distro libraries/tools, with package versions and notices, plus the exact VLC 4 source and runtime build information.
 
 The AppImage includes the game, generic chart adapter assets, Node/npm, yt-dlp, FFmpeg/FFprobe and VLC playback libraries/plugins. Chart-model weights and the separately licensed Autochart engine are not embedded; use the native plugin/model management after starting the game. Python 3.11+ and git are host prerequisites for the downloader zipapp and on-demand source/runtime installation. Linux graphics/audio drivers remain provided by the host; glibc, GPU drivers, Wayland client libraries, libstdc++ and libgcc come from the host so the graphics stack uses compatible versions.
 
-Download/extract the artifact, check `sha256sum -c SHA256SUMS`, make the AppImage executable, and launch it. If FUSE is unavailable, use `./YARG-RemoteLibrary-<commit>-x86_64.AppImage --appimage-extract-and-run`.
+Download/extract the artifact, check `sha256sum -c SHA256SUMS`, make the AppImage executable, and launch it. If FUSE is unavailable, use `./YARG-Gameplay-x86_64.AppImage --appimage-extract-and-run`.
 
 AppImage launches use Unity's native Wayland backend in a Wayland session. If XWayland is needed for troubleshooting, launch with `SDL_VIDEODRIVER=x11`.
 
