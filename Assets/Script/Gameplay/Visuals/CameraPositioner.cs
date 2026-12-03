@@ -31,8 +31,6 @@ namespace YARG.Gameplay.Visuals
         private const float SCOOP_DOWN_DISTANCE = 1f;
         private const float SCOOP_UP_DISTANCE   = 0.25f;
 
-        private float _globalAnimDelay;
-
         private float _currentBounce;
 
         private bool _highwayRaised = false;
@@ -102,28 +100,18 @@ namespace YARG.Gameplay.Visuals
                 return;
             }
 
-            // Set the highway raise delay
-
-            // +2 because song time starts at -2, not 0.
-            var timeToFirstNote = _gameManager.Chart.GetFirstNoteStartTime() + 2;
-            var animLength = ANIM_BASE_TO_PEAK_INTERVAL + ANIM_PEAK_TO_VALLEY_INTERVAL;
-
-            // The delay can be up to MAX_ANIM_DELAY, but should not be longer than firstNote - (animLength + 1)
-            var latestStart = timeToFirstNote - (animLength + MIN_TIME_TO_FIRST_NOTE);
-            _globalAnimDelay = Mathf.Clamp((float) latestStart, 0f, MAX_ANIM_DELAY);
-
-            // Animate the highway raise
             if (!_gameManager.IsPractice
                 && !GlobalVariables.State.IsReplay
                 && SettingsManager.Settings.EnableHighwayAnimation.Value)
             {
-                if (_highwayRaised)
-                {
-                    return;
-                }
-
-                Raise(true);
+                _gameManager.SongStarted += RaiseAtSongStart;
             }
+        }
+
+        private void RaiseAtSongStart()
+        {
+            _gameManager.SongStarted -= RaiseAtSongStart;
+            Raise(true);
         }
 
         public void Bounce()
@@ -243,16 +231,31 @@ namespace YARG.Gameplay.Visuals
 
         private void RaiseHighway(bool isGameplayStart)
         {
+            float delay = 0f;
+            if (isGameplayStart)
+            {
+                var player = GetComponentInParent<BasePlayer>();
+                double firstPlayableTime = System.Math.Min(_gameManager.FirstNoteTime,
+                    _gameManager.Chart.GetCodaEvent()?.Time ?? double.PositiveInfinity);
+                double currentTime = System.Math.Max(_gameManager.VisualTime,
+                    _gameManager.InputTime + player.InputCalibration);
+                double timeToFirstNote = (firstPlayableTime - currentTime) / _gameManager.SongSpeed;
+                double animationBudget = timeToFirstNote - MIN_TIME_TO_FIRST_NOTE -
+                    (ANIM_BASE_TO_PEAK_INTERVAL + ANIM_PEAK_TO_VALLEY_INTERVAL);
+
+                // If there is no room for the full animation, show the highway immediately.
+                if (animationBudget <= 0)
+                {
+                    transform.localRotation = Quaternion.Euler(_preset.Rotation, 0f, 0f);
+                    return;
+                }
+
+                float preferredDelay = (MAX_ANIM_DELAY + player.transform.GetSiblingIndex() * LOCAL_ANIM_OFFSET) /
+                    Mathf.Max(1f, _gameManager.SongSpeed);
+                delay = Mathf.Min(preferredDelay, (float) animationBudget);
+            }
+
             transform.localRotation = Quaternion.Euler(new Vector3().WithX(_preset.Rotation + ANIM_INIT_ROTATION));
-
-            var basePlayer = GetComponentInParent<BasePlayer>();
-            float delay = isGameplayStart
-                ? basePlayer.transform.GetSiblingIndex() * LOCAL_ANIM_OFFSET + _globalAnimDelay
-                : 0f;
-
-            // Scale delay by song speed so animation completes in time at higher speeds
-            // Cap at 1 so slower speeds don't extend the delay
-            delay /= Mathf.Max(1f, _gameManager.SongSpeed);
 
             DOVirtual.DelayedCall(delay, () => {
                 _raise.Restart();
@@ -297,6 +300,11 @@ namespace YARG.Gameplay.Visuals
 
         private void OnDestroy()
         {
+            if (_gameManager != null)
+            {
+                _gameManager.SongStarted -= RaiseAtSongStart;
+            }
+
             _raise?.Kill();
             _lower?.Kill();
             _punchLeft?.Kill();
