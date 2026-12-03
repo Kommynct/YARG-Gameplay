@@ -149,12 +149,14 @@ namespace YARG.Gameplay
             var settings = SettingsManager.Settings;
             double speed = _songRunner.SongSpeed;
             double audioLeadIn = settings.IntroAudioLeadIn.Value * speed;
-            double playableLeadIn = settings.IntroNoteLeadIn.Value * speed;
+            // Give the player at least a second to see the highway and get ready,
+            // even if the configurable lead-in was set lower.
+            double minimumLeadIn = System.Math.Max(1, settings.IntroNoteLeadIn.Value) * speed;
+            double playableLeadIn = minimumLeadIn + System.Math.Max(0, _songRunner.VideoCalibration * speed);
             foreach (var player in _players)
             {
                 var window = player.BaseParameters.HitWindow;
-                double engineLeadIn = System.Math.Max(settings.IntroNoteLeadIn.Value * speed,
-                    -window.GetFrontEnd(window.MaxWindow));
+                double engineLeadIn = minimumLeadIn - window.GetFrontEnd(window.MaxWindow);
                 playableLeadIn = System.Math.Max(playableLeadIn,
                     engineLeadIn + System.Math.Max(0, player.InputCalibration));
             }
