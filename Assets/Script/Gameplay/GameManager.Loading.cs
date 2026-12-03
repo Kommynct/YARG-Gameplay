@@ -1,4 +1,5 @@
-﻿using System;
+using YARG.Input;
+using System;
 using System.Collections.Generic;
 using System.IO;
 using Cysharp.Threading.Tasks;
@@ -314,6 +315,9 @@ namespace YARG.Gameplay
                 "Loading venue...",
                 RichTextUtils.StripRichTextTags(Song.LoadingPhrase, RichTextTags.BadTags | RichTextTags.Subscript | RichTextTags.Superscript));
             await context.Wait();
+
+            UpdatePerformanceEndTime();
+            InputManager.MenuInput += OnOutroMenuInput;
 
             // Loaded, enable updates
             enabled = true;
