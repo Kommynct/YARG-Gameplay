@@ -146,7 +146,7 @@ namespace YARG.Menu.MusicLibrary
         private LayoutElement _helpBarSpacer;
 
         protected override int ExtraListViewPadding => 15;
-        protected override bool CanScroll => !_popupMenu.gameObject.activeSelf;
+        protected override bool CanScroll => !_popupMenu.IsOpen || _popupMenu.IsSectionPreview;
 
         public bool ShouldDisplaySoloHighScores { get; private set; }
 
@@ -522,6 +522,7 @@ namespace YARG.Menu.MusicLibrary
             if (enableSectionNavigation)
             {
                 scheme.ReleaseModifier = MenuAction.Orange;
+                scheme.ReleaseModifierHeldChanged = _popupMenu.ShowSectionPreview;
                 scheme.VerticalDirectionsModifier = MenuAction.Orange;
                 scheme.ShowPersistentVerticalDirections = () => _persistentSectionNavigation;
                 scheme.PopCallback = () => _persistentSectionNavigation = false;
@@ -549,6 +550,7 @@ namespace YARG.Menu.MusicLibrary
         {
             const double PREVIEW_SCROLL_DELAY = .6f;
             base.OnSelectedIndexChanged();
+            _popupMenu.UpdateSectionPreview();
 
             if (IsFiltersMenuOpen())
             {
@@ -1036,7 +1038,7 @@ namespace YARG.Menu.MusicLibrary
 
         protected bool IsNavigationSchemeBlocked()
         {
-            if (_popupMenu != null && _popupMenu.gameObject.activeSelf)
+            if (_popupMenu != null && _popupMenu.IsOpen && !_popupMenu.IsSectionPreview)
                 return true;
 
             if (DialogManager.Instance != null && DialogManager.Instance.IsDialogShowing)
