@@ -1480,6 +1480,8 @@ namespace YARG.Gameplay.Player
             }
         }
 
+        public override void ShowWouldHaveFailed() => TrackView.ShowWouldHaveFailed();
+
         protected void OnPlayerFailed(int engineId)
         {
             if (SettingsManager.Settings.NoFail.Value != NoFailMode.Off

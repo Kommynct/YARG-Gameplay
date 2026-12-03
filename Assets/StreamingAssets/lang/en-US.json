@@ -1496,7 +1496,8 @@
             "NoteStreak": "{0:N0}-NOTE STREAK",
             "PhraseStreak": "{0:N0}-PHRASE STREAK",
             "StarPowerReady": "STAR POWER READY",
-            "StrongFinish": "STRONG FINISH"
+            "StrongFinish": "STRONG FINISH",
+            "WouldHaveFailed": "You would have failed!"
         },
         "Solo": {
             "Performance": {
