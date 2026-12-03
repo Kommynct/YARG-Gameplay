@@ -209,6 +209,9 @@ namespace YARG.Gameplay.Player
 
         [SerializeField]
         protected CameraPositioner CameraPositioner;
+
+        internal bool IsIntroEntranceComplete => CameraPositioner.IsIntroEntranceComplete;
+        internal void StartIntroEntrance() => CameraPositioner.StartIntroEntrance();
         [SerializeField]
         protected HighwayCameraRendering HighwayCameraRendering;
         [SerializeField]

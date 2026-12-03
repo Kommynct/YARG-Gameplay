@@ -34,6 +34,9 @@ namespace YARG.Gameplay.Visuals
         private float _currentBounce;
 
         private bool _highwayRaised = false;
+        private bool _introEntrancePending;
+
+        internal bool IsIntroEntranceComplete => !_introEntrancePending || _raise.IsComplete();
 
         private GameManager  _gameManager;
         private CameraPreset _preset;
@@ -111,7 +114,30 @@ namespace YARG.Gameplay.Visuals
         private void RaiseAtSongStart()
         {
             _gameManager.SongStarted -= RaiseAtSongStart;
+            if (_gameManager.HasSkippedIntro)
+            {
+                _introEntrancePending = true;
+                SetLoweredRotation();
+                return;
+            }
+
             Raise(true);
+        }
+
+        internal void StartIntroEntrance()
+        {
+            if (!_introEntrancePending)
+            {
+                return;
+            }
+
+            _raise.Restart();
+            _highwayRaised = true;
+        }
+
+        private void SetLoweredRotation()
+        {
+            transform.localRotation = Quaternion.Euler(_preset.Rotation + ANIM_INIT_ROTATION, 0f, 0f);
         }
 
         public void Bounce()
@@ -161,6 +187,7 @@ namespace YARG.Gameplay.Visuals
                 return;
             }
 
+            InitializeBounce();
             _raise = DOTween.Sequence()
                 .Append(transform
                     .DORotate(new Vector3().WithX(_preset.Rotation + ANIM_PEAK_ROTATION), ANIM_BASE_TO_PEAK_INTERVAL)
@@ -168,7 +195,6 @@ namespace YARG.Gameplay.Visuals
                 .Append(transform
                     .DORotate(new Vector3().WithX(_preset.Rotation), ANIM_PEAK_TO_VALLEY_INTERVAL)
                     .SetEase(Ease.InOutSine))
-                .AppendCallback(InitializeBounce)
                 .SetAutoKill(false)
                 .Pause()
                 .SetLink(gameObject);
@@ -255,7 +281,7 @@ namespace YARG.Gameplay.Visuals
                 delay = Mathf.Min(preferredDelay, (float) animationBudget);
             }
 
-            transform.localRotation = Quaternion.Euler(new Vector3().WithX(_preset.Rotation + ANIM_INIT_ROTATION));
+            SetLoweredRotation();
 
             DOVirtual.DelayedCall(delay, () => {
                 _raise.Restart();
