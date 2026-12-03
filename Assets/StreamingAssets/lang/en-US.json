@@ -2788,6 +2788,26 @@
                 "Name": "Allow Remote Content",
                 "Description": "Allows YARG to download and use content from remote sources. (Does not affect OpenSource and Genrelizer)"
             },
+            "MenuRepeatDelay": {
+                "Name": "Menu Repeat Delay (ms)",
+                "Description": "Time before a held direction first repeats."
+            },
+            "MenuRepeatInterval": {
+                "Name": "Menu Repeat Interval (ms)",
+                "Description": "Time between repeated directions before acceleration."
+            },
+            "MenuRepeatAccelerationEnabled": {
+                "Name": "Accelerate Menu Repeat",
+                "Description": "Speed up directional repeat while holding a direction."
+            },
+            "MenuRepeatAcceleration": {
+                "Name": "Menu Repeat Acceleration (%)",
+                "Description": "Percentage by which each repeat shortens the interval when acceleration is enabled."
+            },
+            "MenuRepeatMinimumInterval": {
+                "Name": "Minimum Menu Repeat Interval (ms)",
+                "Description": "Shortest interval acceleration can reach, capped at the starting repeat interval."
+            },
             "WrapAroundNavigation": {
                 "Name": "Wrap-Around Navigation",
                 "Description": "Allow menus to jump to the bottom of a list when scrolling past the top, or jump to the top of a list when scrolling past the bottom."
