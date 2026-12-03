@@ -26,6 +26,7 @@ namespace YARG.Gameplay.HUD
         private RawImage _playerAvatar;
 
         private CanvasGroup _canvasGroup;
+        private bool _showingIntro;
 
         public float DisplayTime = 3.0f;
         public float FadeDuration = 0.5f;
@@ -63,6 +64,12 @@ namespace YARG.Gameplay.HUD
                     .WaitForCompletion();
             }
 
+            if (!_showingIntro)
+            {
+                _showingIntro = true;
+                GameManager.PlayerNameIntroVisibilityChanged(true);
+            }
+
             StartCoroutine(FadeoutCoroutine());
         }
 
@@ -95,6 +102,15 @@ namespace YARG.Gameplay.HUD
 
         private void OnDisable()
         {
+            if (_showingIntro)
+            {
+                _showingIntro = false;
+                if (GameManager != null)
+                {
+                    GameManager.PlayerNameIntroVisibilityChanged(false);
+                }
+            }
+
             _canvasGroup.DOKill();
 
             if (_playerAvatar.texture != null)

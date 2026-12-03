@@ -114,6 +114,7 @@ namespace YARG.Gameplay
         }
 
         private IntroVisualState _introVisualState;
+        private int _visiblePlayerNameIntros;
         internal bool HasSkippedIntro { get; private set; }
 
         private readonly Dictionary<SongStem, StemState>        _stemStates = new();
@@ -182,6 +183,11 @@ namespace YARG.Gameplay
             }
         }
 
+        internal void PlayerNameIntroVisibilityChanged(bool visible)
+        {
+            _visiblePlayerNameIntros += visible ? 1 : -1;
+        }
+
         private bool ShouldWaitForIntroVisuals()
         {
             if (!HasSkippedIntro || Started)
@@ -213,6 +219,11 @@ namespace YARG.Gameplay
                     return true;
 
                 case IntroVisualState.WaitForEntrance:
+                    if (_visiblePlayerNameIntros > 0)
+                    {
+                        return true;
+                    }
+
                     foreach (var player in _players)
                     {
                         if (player is TrackPlayer track && !track.IsIntroEntranceComplete)
