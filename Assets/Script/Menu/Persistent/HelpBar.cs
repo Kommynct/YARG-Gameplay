@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using TMPro;
 using UnityEngine;
@@ -90,6 +91,7 @@ namespace YARG.Menu.Persistent
             ResetHelpBar();
             _scheme = scheme;
             _verticalDirectionsModifier = scheme.VerticalDirectionsModifier;
+            _showPersistentVerticalDirections = scheme.ShowPersistentVerticalDirections;
 
             // Show/hide music player
             if (GlobalVariables.Instance.CurrentScene is SceneIndex.Menu or SceneIndex.Content)
@@ -234,7 +236,8 @@ namespace YARG.Menu.Persistent
                 return;
             }
 
-            _directionButton.SetDirectionalIconVertical(Navigator.Instance.IsActionHeld(modifier));
+            _directionButton.SetDirectionalIconVertical(Navigator.Instance.IsActionHeld(modifier) ||
+                _showPersistentVerticalDirections?.Invoke() == true);
         }
     }
 }

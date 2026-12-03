@@ -126,6 +126,10 @@ namespace YARG.Menu.Navigation
         /// action is held. This is useful for modifier chords that remap up/down navigation.
         /// </summary>
         public MenuAction? VerticalDirectionsModifier;
+        public Func<bool> ShowPersistentVerticalDirections;
+
+        /// <summary>An immediately held modifier whose unused release invokes the release handler.</summary>
+        public MenuAction? ReleaseModifier;
 
         private readonly HashSet<MenuAction> _disabledActions = new();
 
