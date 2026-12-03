@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using TMPro;
 using UnityEngine;
@@ -26,6 +27,7 @@ namespace YARG.Menu.Persistent
         private readonly List<HelpBarButton> _buttons = new();
         private HelpBarButton _directionButton;
         private MenuAction? _verticalDirectionsModifier;
+        private Func<bool> _showPersistentVerticalDirections;
 
         protected override void SingletonAwake()
         {
@@ -48,6 +50,7 @@ namespace YARG.Menu.Persistent
         {
             _directionButton = null;
             _verticalDirectionsModifier = null;
+            _showPersistentVerticalDirections = null;
             foreach (var button in _buttons)
             {
                 button.gameObject.SetActive(false);
@@ -64,6 +67,7 @@ namespace YARG.Menu.Persistent
         {
             ResetHelpBar();
             _verticalDirectionsModifier = scheme.VerticalDirectionsModifier;
+            _showPersistentVerticalDirections = scheme.ShowPersistentVerticalDirections;
 
             // Show/hide music player
             if (GlobalVariables.Instance.CurrentScene is SceneIndex.Menu or SceneIndex.Content)
@@ -155,7 +159,8 @@ namespace YARG.Menu.Persistent
                 return;
             }
 
-            _directionButton.SetDirectionalIconVertical(Navigator.Instance.IsActionHeld(modifier));
+            _directionButton.SetDirectionalIconVertical(Navigator.Instance.IsActionHeld(modifier) ||
+                _showPersistentVerticalDirections?.Invoke() == true);
         }
     }
 }

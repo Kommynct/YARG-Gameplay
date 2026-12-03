@@ -142,6 +142,7 @@ namespace YARG.Menu.MusicLibrary
         private GameObject _noPlayerWarning;
         [SerializeField]
         private MusicLibraryPopupMenu _popupMenu;
+        private bool _persistentSectionNavigation;
 
         protected override int ExtraListViewPadding => 15;
         protected override bool CanScroll => !_popupMenu.gameObject.activeSelf;
@@ -455,13 +456,14 @@ namespace YARG.Menu.MusicLibrary
                     OpenSortSelect, holdSeconds: MENU_HOLD_SECONDS,
                     onHoldHandler: OpenFilters);
 
+            bool enableSectionNavigation = !_remoteSource && MenuState == MenuState.Library;
             NavigationScheme.Entry orangeEntry = _remoteSource
                 ? new NavigationScheme.Entry(MenuAction.Orange, "Menu.MusicLibrary.MoreOptions",
                     () => CurrentSelection?.SecondaryTextClick())
-                : MenuState == MenuState.Library
-                ? new NavigationScheme.Entry(MenuAction.Orange, "Menu.MusicLibrary.MoreOptionsAndGoToSection",
-                    () => _popupMenu.gameObject.SetActive(true), holdSeconds: MENU_HOLD_SECONDS,
-                    onHoldHandler: OpenGoToSection)
+                : enableSectionNavigation
+                ? new NavigationScheme.Entry(MenuAction.Orange, "Menu.MusicLibrary.SectionNavigation",
+                    () => _popupMenu.gameObject.SetActive(true),
+                    onHoldOffHandler: ToggleSectionNavigation)
                 : new NavigationScheme.Entry(MenuAction.Orange, "Menu.MusicLibrary.MoreOptions",
                     () => _popupMenu.gameObject.SetActive(true));
 
@@ -470,11 +472,9 @@ namespace YARG.Menu.MusicLibrary
                 new NavigationScheme.Entry(MenuAction.Up, "Menu.Common.Up",
                     ctx =>
                     {
-                        if (MenuState == MenuState.Library &&
-                            IsButtonHeldByPlayer(ctx.Player, MenuAction.Orange))
+                        if (enableSectionNavigation && IsSectionNavigation(ctx.Player))
                         {
-                            Navigator.Instance.CancelHold(ctx.Player, MenuAction.Orange);
-                            GoToPreviousSection();
+                            GoToPreviousSection(forceSection: true);
                         }
                         else
                         {
@@ -485,11 +485,9 @@ namespace YARG.Menu.MusicLibrary
                 new NavigationScheme.Entry(MenuAction.Down, "Menu.Common.Down",
                     ctx =>
                     {
-                        if (MenuState == MenuState.Library &&
-                            IsButtonHeldByPlayer(ctx.Player, MenuAction.Orange))
+                        if (enableSectionNavigation && IsSectionNavigation(ctx.Player))
                         {
-                            Navigator.Instance.CancelHold(ctx.Player, MenuAction.Orange);
-                            GoToNextSection();
+                            GoToNextSection(forceSection: true);
                         }
                         else
                         {
@@ -516,7 +514,7 @@ namespace YARG.Menu.MusicLibrary
                         onHoldHandler: OnGreenHold,
                         hide: true
                     ),
-                new NavigationScheme.Entry(MenuAction.Red, "Menu.Common.Back", Back, hide: true),
+                new NavigationScheme.Entry(MenuAction.Red, "Menu.Common.Back", BackFromLibraryNavigation, hide: true),
                 yellowEntry,
                 blueEntry,
                 orangeEntry,
@@ -527,9 +525,12 @@ namespace YARG.Menu.MusicLibrary
             };
 
             var scheme = new NavigationScheme(entries, false);
-            if (MenuState == MenuState.Library)
+            if (enableSectionNavigation)
             {
+                scheme.ReleaseModifier = MenuAction.Orange;
                 scheme.VerticalDirectionsModifier = MenuAction.Orange;
+                scheme.ShowPersistentVerticalDirections = () => _persistentSectionNavigation;
+                scheme.PopCallback = () => _persistentSectionNavigation = false;
             }
 
             _ = Navigator.Instance.PushScheme(scheme);
@@ -1220,9 +1221,33 @@ namespace YARG.Menu.MusicLibrary
             }
         }
 
-        private bool IsButtonHeldByPlayer(YargPlayer player, MenuAction button)
+        private bool IsSectionNavigation(YargPlayer player)
         {
-            return Navigator.Instance.IsActionHeld(player, button);
+            if (Navigator.Instance.UseModifier(player, MenuAction.Orange))
+            {
+                _persistentSectionNavigation = false;
+                return true;
+            }
+
+            return _persistentSectionNavigation;
+        }
+
+        private void ToggleSectionNavigation()
+        {
+            _persistentSectionNavigation = !_persistentSectionNavigation;
+            Navigator.Instance.StopVerticalRepeats();
+        }
+
+        private void BackFromLibraryNavigation()
+        {
+            if (_persistentSectionNavigation)
+            {
+                _persistentSectionNavigation = false;
+                Navigator.Instance.StopVerticalRepeats();
+                return;
+            }
+
+            Back();
         }
 
         private const float GREEN_HOLD_SECONDS = 1f;
@@ -1283,15 +1308,11 @@ namespace YARG.Menu.MusicLibrary
                 _popupMenu.OpenSortSelect();
         }
 
-        private void OpenGoToSection()
-        {
-            if (MenuState == MenuState.Library && HasSortHeaders)
-                _popupMenu.OpenGoToSection();
-        }
+        private void GoToNextSection() => GoToNextSection(forceSection: false);
 
-        private void GoToNextSection()
+        private void GoToNextSection(bool forceSection)
         {
-            if (SettingsManager.Settings.NavigationJumpDistance.Value == NavigationJumpDistance.Pages)
+            if (!forceSection && SettingsManager.Settings.NavigationJumpDistance.Value == NavigationJumpDistance.Pages)
             {
                 SelectedIndex = GetPageJumpIndex(1);
                 return;
@@ -1305,9 +1326,11 @@ namespace YARG.Menu.MusicLibrary
             SelectedIndex = _sectionHeaderIndices[i];
         }
 
-        private void GoToPreviousSection()
+        private void GoToPreviousSection() => GoToPreviousSection(forceSection: false);
+
+        private void GoToPreviousSection(bool forceSection)
         {
-            if (SettingsManager.Settings.NavigationJumpDistance.Value == NavigationJumpDistance.Pages)
+            if (!forceSection && SettingsManager.Settings.NavigationJumpDistance.Value == NavigationJumpDistance.Pages)
             {
                 SelectedIndex = GetPageJumpIndex(-1);
                 return;
