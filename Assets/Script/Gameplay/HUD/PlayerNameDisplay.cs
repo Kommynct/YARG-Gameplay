@@ -75,6 +75,12 @@ namespace YARG.Gameplay.HUD
                     .WaitForCompletion();
             }
 
+            if (!_showingIntro)
+            {
+                _showingIntro = true;
+                GameManager.PlayerNameIntroVisibilityChanged(true);
+            }
+
             StartCoroutine(FadeoutCoroutine());
         }
 
@@ -211,6 +217,15 @@ namespace YARG.Gameplay.HUD
 
         private void OnDisable()
         {
+            if (_showingIntro)
+            {
+                _showingIntro = false;
+                if (GameManager != null)
+                {
+                    GameManager.PlayerNameIntroVisibilityChanged(false);
+                }
+            }
+
             _canvasGroup.DOKill();
 
             if (_playerAvatar.texture != null)
