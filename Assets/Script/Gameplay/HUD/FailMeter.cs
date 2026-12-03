@@ -76,6 +76,34 @@ namespace YARG.Gameplay.HUD
         private GameManager _gameManager;
 
         private readonly List<EngineManager.EngineContainer> _players = new();
+        private readonly HashSet<int> _wouldHaveFailed = new();
+        private bool _subscribedToNoFail;
+
+        private bool ShowNoFailResult => !_gameManager.IsPractice &&
+            SettingsManager.Settings.NoFail.Value == NoFailMode.On;
+
+        private void OnNoFailThresholdReached(int engineId)
+        {
+            if (!ShowNoFailResult || !_wouldHaveFailed.Add(engineId))
+            {
+                return;
+            }
+
+            for (int i = 0; i < _players.Count; i++)
+            {
+                if (_players[i].EngineId == engineId)
+                {
+                    _gameManager.Players[i].ShowWouldHaveFailed();
+                    break;
+                }
+            }
+        }
+
+        private float GetDisplayedHappiness(int index, bool showNoFailResult)
+        {
+            var player = _players[index];
+            return showNoFailResult && _wouldHaveFailed.Contains(player.EngineId) ? 0 : player.Happiness;
+        }
 
         // Allows some overlap
         private const float HAPPINESS_COLLISION_RANGE = 0.06f;
@@ -87,6 +115,7 @@ namespace YARG.Gameplay.HUD
         {
             _gameManager = gameManager;
             _engineManager = engineManager;
+            UpdateNoFailSubscription();
             _players.AddRange(engineManager.Engines);
 
             _playerSliders = new Slider[_players.Count];
@@ -188,9 +217,12 @@ namespace YARG.Gameplay.HUD
                 return;
             }
 
-            if (_previousBandHappiness != _engineManager.Happiness)
+            bool showNoFailResult = ShowNoFailResult;
+            bool depleted = showNoFailResult && _wouldHaveFailed.Count != 0;
+            float bandHappiness = depleted ? 0 : _engineManager.Happiness;
+            if (_previousBandHappiness != bandHappiness)
             {
-                UpdateMeterFill();
+                UpdateMeterFill(bandHappiness);
             }
 
             bool anyPlayerInSp = false;
@@ -202,7 +234,8 @@ namespace YARG.Gameplay.HUD
                     continue;
                 }
 
-                if (_players[i].BaseEngine.BaseStats.IsStarPowerActive)
+                var playerHappiness = GetDisplayedHappiness(i, showNoFailResult);
+                if (!depleted && _players[i].BaseEngine.BaseStats.IsStarPowerActive)
                 {
                     anyPlayerInSp = true;
                 }
@@ -216,7 +249,7 @@ namespace YARG.Gameplay.HUD
                         continue;
                     }
 
-                    if (Math.Abs(_players[i].Happiness - _players[j].Happiness) < HAPPINESS_COLLISION_RANGE)
+                    if (Math.Abs(playerHappiness - GetDisplayedHappiness(j, showNoFailResult)) < HAPPINESS_COLLISION_RANGE)
                     {
                         overlap++;
                     }
@@ -231,10 +264,10 @@ namespace YARG.Gameplay.HUD
                 }
 
                 // This we can not do if the current player's happiness hasn't changed
-                if (_previousPlayerHappiness[i] != _players[i].Happiness)
+                if (_previousPlayerHappiness[i] != playerHappiness)
                 {
-                    _playerHappinessTweeners[i].ChangeValues(_playerSliders[i].value, _players[i].Happiness, 0.1f);
-                    _needleHappinessTweeners[i].ChangeValues(_needleSliders[i].value, _players[i].Happiness, 0.1f);
+                    _playerHappinessTweeners[i].ChangeValues(_playerSliders[i].value, playerHappiness, 0.1f);
+                    _needleHappinessTweeners[i].ChangeValues(_needleSliders[i].value, playerHappiness, 0.1f);
 
                     // Not sure if strictly necessary, but it seems like good practice to not try to play a playing tween
                     if (_playerHappinessTweeners[i].IsComplete())
@@ -256,16 +289,14 @@ namespace YARG.Gameplay.HUD
                     }
                 }
 
-                _previousPlayerHappiness[i] = _players[i].Happiness;
+                _previousPlayerHappiness[i] = playerHappiness;
             }
 
-            UpdateMeterGlow(anyPlayerInSp);
+            UpdateMeterGlow(anyPlayerInSp, bandHappiness);
         }
 
-        private void UpdateMeterFill()
+        private void UpdateMeterFill(float happiness)
         {
-            var happiness = _engineManager.Happiness;
-
             var currentColor = GetMeterColor(happiness);
             if (currentColor != _previousMeterColor)
             {
@@ -275,29 +306,29 @@ namespace YARG.Gameplay.HUD
 
             _bandFillTweener.ChangeValues(_fillImage.fillAmount, happiness).Play();
 
-            _previousBandHappiness = _engineManager.Happiness;
+            _previousBandHappiness = happiness;
         }
 
-        private void UpdateMeterGlow(bool anyPlayerInSp)
+        private void UpdateMeterGlow(bool anyPlayerInSp, float happiness)
         {
             // Happiness 0 = Glow Fill 0.05
             // Happiness 1 = Glow Fill 0.95
             // Everything else needs to be scaled between those two.
-            float glowHeight = _engineManager.Happiness switch
+            float glowHeight = happiness switch
             {
                 < 0 => 0f,
                 > 1 => 1f,
-                _   => Mathf.Lerp(0.05f, 0.95f, _engineManager.Happiness)
+                _   => Mathf.Lerp(0.05f, 0.95f, happiness)
             };
 
             if (anyPlayerInSp && !_sp)
             {
-                _meterGlowFillTweener.ChangeValues(_meterSpGlow.fillAmount, glowHeight, (0.8f * _engineManager.Happiness));
+                _meterGlowFillTweener.ChangeValues(_meterSpGlow.fillAmount, glowHeight, (0.8f * happiness));
                 _meterGlowFillTweener.Restart();
             }
             else if (!anyPlayerInSp && _sp)
             {
-                _meterGlowFillTweener.ChangeValues(_meterSpGlow.fillAmount, 0f, (0.8f * _engineManager.Happiness));
+                _meterGlowFillTweener.ChangeValues(_meterSpGlow.fillAmount, 0f, (0.8f * happiness));
                 _meterGlowFillTweener.Restart();
             }
             else if (anyPlayerInSp && !_meterGlowFillTweener.IsPlaying())
@@ -341,6 +372,25 @@ namespace YARG.Gameplay.HUD
             }
         }
 
+        internal void UpdateNoFailSubscription()
+        {
+            bool subscribe = ShowNoFailResult;
+            if (subscribe == _subscribedToNoFail)
+            {
+                return;
+            }
+
+            _subscribedToNoFail = subscribe;
+            if (subscribe)
+            {
+                _engineManager.OnNoFailThresholdReached += OnNoFailThresholdReached;
+            }
+            else
+            {
+                _engineManager.OnNoFailThresholdReached -= OnNoFailThresholdReached;
+            }
+        }
+
         public void SetActive(bool active)
         {
             if (active)
@@ -378,6 +428,11 @@ namespace YARG.Gameplay.HUD
 
         private void OnDestroy()
         {
+            if (_engineManager != null)
+            {
+                _engineManager.OnNoFailThresholdReached -= OnNoFailThresholdReached;
+            }
+
             _meterRedTweener?.Kill();
             _meterYellowTweener?.Kill();
             _meterGreenTweener?.Kill();

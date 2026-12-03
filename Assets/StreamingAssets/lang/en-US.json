@@ -1499,7 +1499,8 @@
             "StarPowerReady": "STAR POWER READY",
             "StrongFinish": "STRONG FINISH",
             "SkipOutro": "Press Green to skip to results",
-            "ConfirmSkipOutro": "Press Green again to confirm"
+            "ConfirmSkipOutro": "Press Green again to confirm",
+            "WouldHaveFailed": "You would have failed!"
         },
         "Solo": {
             "Performance": {
