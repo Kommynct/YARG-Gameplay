@@ -8,6 +8,7 @@ using DG.Tweening.Core;
 using DG.Tweening.Plugins.Options;
 using UnityEngine;
 using YARG.Core.Audio;
+using YARG.Gameplay.Player;
 using YARG.Settings;
 
 namespace YARG.Gameplay
@@ -104,6 +105,16 @@ namespace YARG.Gameplay
 
         private static readonly ConditionalWeakTable<SongEntry, IntroAudioAnalysis> IntroAudioCache = new();
         private double _introAudioOnset = double.NaN;
+        private enum IntroVisualState
+        {
+            PrimeHighways,
+            StartEntrance,
+            WaitForEntrance,
+            Ready
+        }
+
+        private IntroVisualState _introVisualState;
+        internal bool HasSkippedIntro { get; private set; }
 
         private readonly Dictionary<SongStem, StemState>        _stemStates = new();
         private          SongStem                               _backgroundStem;
@@ -167,6 +178,55 @@ namespace YARG.Gameplay
             if (startPosition > 0)
             {
                 _songRunner.SetInitialAudioPosition(startPosition);
+                HasSkippedIntro = true;
+            }
+        }
+
+        private bool ShouldWaitForIntroVisuals()
+        {
+            if (!HasSkippedIntro || Started)
+            {
+                return false;
+            }
+
+            switch (_introVisualState)
+            {
+                case IntroVisualState.PrimeHighways:
+                    foreach (var player in _players)
+                    {
+                        player.PrepareVisuals(VisualTime);
+                    }
+
+                    _introVisualState = IntroVisualState.StartEntrance;
+                    return true;
+
+                case IntroVisualState.StartEntrance:
+                    foreach (var player in _players)
+                    {
+                        if (player is TrackPlayer track)
+                        {
+                            track.StartIntroEntrance();
+                        }
+                    }
+
+                    _introVisualState = IntroVisualState.WaitForEntrance;
+                    return true;
+
+                case IntroVisualState.WaitForEntrance:
+                    foreach (var player in _players)
+                    {
+                        if (player is TrackPlayer track && !track.IsIntroEntranceComplete)
+                        {
+                            return true;
+                        }
+                    }
+
+                    // Let Unity render the settled pose before advancing the clock.
+                    _introVisualState = IntroVisualState.Ready;
+                    return true;
+
+                default:
+                    return false;
             }
         }
 

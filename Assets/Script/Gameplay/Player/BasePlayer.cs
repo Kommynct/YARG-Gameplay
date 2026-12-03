@@ -211,6 +211,8 @@ namespace YARG.Gameplay.Player
 
         public abstract void ShowWouldHaveFailed();
 
+        internal void PrepareVisuals(double visualTime) => UpdateVisuals(visualTime);
+
         protected abstract void UpdateVisuals(double visualTime);
         protected abstract void ResetVisuals();
         public abstract void Rewind(double visualTime);

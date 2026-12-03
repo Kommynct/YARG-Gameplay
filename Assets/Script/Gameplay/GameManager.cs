@@ -318,6 +318,11 @@ namespace YARG.Gameplay
                 return;
             }
 
+            if (ShouldWaitForIntroVisuals())
+            {
+                return;
+            }
+
             // Update handlers
             _songRunner.Update();
 
