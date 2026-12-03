@@ -227,6 +227,10 @@ namespace YARG.Gameplay
                 BackgroundManager.SetTime(GetVideoPlaybackTime(), waitForSeek: false);
             });
 
+            // The players' engine presets provide their early hit windows.
+            CreatePlayers();
+            SkipSilentIntro();
+
             _metronomeScheduler = new MetronomeScheduler(_mixer);
             _metronomeScheduler.Schedule(_songRunner, Chart.SyncTrack, SongLength);
 
@@ -235,8 +239,6 @@ namespace YARG.Gameplay
                 FirstNoteTime, LastNoteTime, SongLength);
             CrowdEventHandler?.SetClapScheduler(_crowdClapScheduler);
 
-            // Spawn players
-            CreatePlayers();
             YargLogger.LogFormatDebug("Calculating star cutoffs for {0} players", _players.Count);
             EngineManager.StarScoreThresholds = EngineManager.GetStarScoreCutoffs(_players.ConvertAll(p => p.EngineContainer));
             YargLogger.LogFormatDebug("Star score thresholds: {0}", string.Join(", ", EngineManager.StarScoreThresholds));
