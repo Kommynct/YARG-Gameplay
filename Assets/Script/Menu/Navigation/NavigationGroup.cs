@@ -30,6 +30,12 @@ namespace YARG.Menu.Navigation
         [SerializeField]
         private bool _selectFirst;
 
+        internal bool CanBeCurrent
+        {
+            get => _canBeCurrent;
+            set => _canBeCurrent = value;
+        }
+
         public int Count => _navigatables.Count;
 
         public IReadOnlyList<NavigatableBehaviour> Navigatables => _navigatables;
