@@ -10,6 +10,7 @@ using YARG.Core.Logging;
 using YARG.Input;
 using YARG.Menu.Persistent;
 using YARG.Player;
+using YARG.Settings;
 
 namespace YARG.Menu.Navigation
 {
@@ -53,9 +54,6 @@ namespace YARG.Menu.Navigation
     [DefaultExecutionOrder(-10)]
     public class Navigator : MonoSingleton<Navigator>
     {
-        private const float INPUT_REPEAT_TIME = 0.035f;
-        private const float INPUT_REPEAT_COOLDOWN = 0.5f;
-
         private static readonly HashSet<MenuAction> RepeatActions = new()
         {
             MenuAction.Up,
@@ -93,18 +91,6 @@ namespace YARG.Menu.Navigation
             {
                 Context = context;
                 Tracker = tracker;
-            }
-        }
-
-        public class HoldContext
-        {
-            public readonly NavigationContext Context;
-            public float Timer;
-
-            public HoldContext(NavigationContext context)
-            {
-                Context = context;
-                Timer = INPUT_REPEAT_COOLDOWN;
             }
         }
 
@@ -202,10 +188,15 @@ namespace YARG.Menu.Navigation
             }
 
             var time = Time.realtimeSinceStartupAsDouble;
+            var settings = SettingsManager.Settings;
             for (int i = 0; i < _repeatInputs.Count; i++)
             {
                 var repeat = _repeatInputs[i];
-                if (time >= repeat.NextRepeatTime)
+                var interval = MenuRepeatTiming.GetInterval(repeat.RepeatCount,
+                    settings.MenuRepeatDelay.Value, settings.MenuRepeatInterval.Value,
+                    settings.MenuRepeatAccelerationEnabled.Value ? settings.MenuRepeatAcceleration.Value : 0,
+                    settings.MenuRepeatMinimumInterval.Value);
+                if (time >= repeat.LastActionTime + interval)
                 {
                     repeat.NextRepeatTime = time + INPUT_REPEAT_TIME;
                     var repeatContext = repeat.Context.AsRepeat();
