@@ -115,6 +115,10 @@ namespace YARG.Menu.Navigation
             {
                 StopVerticalRepeats();
                 _modifier.Clear();
+                if (_schemeStack.TryPeek(out var scheme))
+                {
+                    scheme.ReleaseModifierHeldChanged?.Invoke(false);
+                }
             }
         }
 
@@ -143,9 +147,14 @@ namespace YARG.Menu.Navigation
         {
             if (pressed)
             {
+                bool wasHeld = _modifier.AnyHeld;
                 if (_modifier.Press(context.Player))
                 {
                     StopVerticalRepeats(context.Player);
+                    if (!wasHeld)
+                    {
+                        scheme.ReleaseModifierHeldChanged?.Invoke(true);
+                    }
                 }
                 return;
             }
@@ -153,6 +162,11 @@ namespace YARG.Menu.Navigation
             if (_modifier.Release(context.Player, out bool used))
             {
                 StopVerticalRepeats(context.Player);
+                if (!_modifier.AnyHeld)
+                {
+                    scheme.ReleaseModifierHeldChanged?.Invoke(false);
+                }
+
                 if (!used)
                 {
                     scheme.InvokeHoldOffFuncs(context);
