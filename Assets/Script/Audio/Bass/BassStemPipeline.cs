@@ -204,6 +204,97 @@ namespace YARG.Audio.BASS
             return removed;
         }
 
+        // One source may represent several stems in a multichannel file. Analyze the
+        // unprocessed source once, before the playback mixer starts pulling samples.
+        internal double FindIntroAudio()
+        {
+            var sources = new HashSet<int>();
+            var samples = new float[8192];
+            double earliest = 20;
+            double onset = double.NaN;
+            foreach (var stem in _stemDatas)
+            {
+                int handle = stem.Source.Handle;
+                if (!sources.Add(handle))
+                {
+                    continue;
+                }
+
+                if (!TryFindSourceOnset(handle, samples, earliest, out var sourceOnset))
+                {
+                    return double.NaN;
+                }
+
+                if (sourceOnset < earliest)
+                {
+                    earliest = onset = sourceOnset;
+                    if (onset == 0)
+                    {
+                        break;
+                    }
+                }
+            }
+
+            return onset;
+        }
+
+        private static bool TryFindSourceOnset(int handle, float[] samples, double limit, out double onset)
+        {
+            onset = double.PositiveInfinity;
+            var info = Bass.ChannelGetInfo(handle);
+            if (info.Channels <= 0 || info.Frequency <= 0 || info.Channels > samples.Length)
+            {
+                return false;
+            }
+
+            int stride = info.Channels;
+            int blockSize = samples.Length / stride * stride;
+            long sampleLimit = (long) Math.Ceiling(limit * info.Frequency) * stride;
+            long originalPosition = Bass.ChannelGetPosition(handle);
+            if (originalPosition < 0 || (originalPosition != 0 && !Bass.ChannelSetPosition(handle, 0)))
+            {
+                return false;
+            }
+
+            bool restoreSucceeded;
+            bool readSucceeded = true;
+            try
+            {
+                for (long position = 0; position < sampleLimit;)
+                {
+                    int requested = (int) Math.Min(blockSize, sampleLimit - position);
+                    int bytes = Bass.ChannelGetData(handle, samples, requested * sizeof(float) | (int) DataFlags.Float);
+                    if (bytes <= 0)
+                    {
+                        readSucceeded = bytes < 0 && Bass.LastError == Errors.Ended;
+                        break;
+                    }
+
+                    int count = bytes / sizeof(float);
+                    if (count % stride != 0 || count == 0)
+                    {
+                        readSucceeded = false;
+                        break;
+                    }
+
+                    int first = IntroSilence.FirstNonSilentSample(samples, count);
+                    if (first >= 0)
+                    {
+                        onset = ((position + first) / stride) / (double) info.Frequency;
+                        break;
+                    }
+
+                    position += count;
+                }
+            }
+            finally
+            {
+                restoreSucceeded = Bass.ChannelSetPosition(handle, originalPosition);
+            }
+
+            return readSucceeded && restoreSucceeded;
+        }
+
         public void SetSpeed(float speed, bool shiftPitch) => _tempoStream.SetSpeed(speed, shiftPitch);
 
         public void SetAttributeWriter(Func<int, ChannelAttribute, float, bool>? writer) =>

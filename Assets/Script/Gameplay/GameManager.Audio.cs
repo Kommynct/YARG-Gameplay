@@ -1,5 +1,8 @@
 using System.Collections.Generic;
 using System.Linq;
+using System.Runtime.CompilerServices;
+using YARG.Audio.BASS;
+using YARG.Core.Song;
 using DG.Tweening;
 using DG.Tweening.Core;
 using DG.Tweening.Plugins.Options;
@@ -89,6 +92,19 @@ namespace YARG.Gameplay
             }
         }
 
+        private sealed class IntroAudioAnalysis
+        {
+            public readonly double Onset;
+
+            public IntroAudioAnalysis(double onset)
+            {
+                Onset = onset;
+            }
+        }
+
+        private static readonly ConditionalWeakTable<SongEntry, IntroAudioAnalysis> IntroAudioCache = new();
+        private double _introAudioOnset = double.NaN;
+
         private readonly Dictionary<SongStem, StemState>        _stemStates = new();
         private          SongStem                               _backgroundStem;
         private          TweenerCore<double, double, NoOptions> _volumeTween;
@@ -108,6 +124,12 @@ namespace YARG.Gameplay
                 return;
             }
 
+            if (!isReplay && !IsPractice && SettingsManager.Settings.SkipIntroSilence.Value && _mixer is BassSong bassSong)
+            {
+                _introAudioOnset = IntroAudioCache.GetValue(Song,
+                    _ => new IntroAudioAnalysis(bassSong.FindIntroAudio())).Onset;
+            }
+
             _backgroundStem = SongStem.Song;
             foreach (var channel in _mixer.Channels)
             {
@@ -115,6 +137,35 @@ namespace YARG.Gameplay
             }
 
             _backgroundStem = _stemStates.Count > 1 ? SongStem.Song : _stemStates.First().Key;
+        }
+
+        private void SkipSilentIntro()
+        {
+            if (double.IsNaN(_introAudioOnset) || _players.Count == 0)
+            {
+                return;
+            }
+
+            var settings = SettingsManager.Settings;
+            double speed = _songRunner.SongSpeed;
+            double audioLeadIn = settings.IntroAudioLeadIn.Value * speed;
+            double playableLeadIn = settings.IntroNoteLeadIn.Value * speed;
+            foreach (var player in _players)
+            {
+                var window = player.BaseParameters.HitWindow;
+                double engineLeadIn = System.Math.Max(settings.IntroNoteLeadIn.Value * speed,
+                    -window.GetFrontEnd(window.MaxWindow));
+                playableLeadIn = System.Math.Max(playableLeadIn,
+                    engineLeadIn + System.Math.Max(0, player.InputCalibration));
+            }
+
+            double firstPlayableTime = System.Math.Min(FirstNoteTime, Chart.GetCodaEvent()?.Time ?? double.MaxValue);
+            double startPosition = IntroSilence.GetStartPosition(_introAudioOnset, audioLeadIn,
+                firstPlayableTime, playableLeadIn, _songRunner.SongOffset, _songRunner.AudioCalibration * speed);
+            if (startPosition > 0)
+            {
+                _songRunner.SetInitialAudioPosition(startPosition);
+            }
         }
 
         public void ChangeStarPowerStatus(bool active)
