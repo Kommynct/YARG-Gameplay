@@ -88,6 +88,41 @@ namespace YARG.Themes
             return _secondaryInnerMaterials?.Select(i => i.Mesh.materials[i.MaterialIndex]) ?? System.Linq.Enumerable.Empty<Material>();
         }
 
+        internal void UseEffectsFrom(ThemeFret source)
+        {
+            var root = new GameObject("Selected fret effects").transform;
+            root.SetParent(transform, false);
+            var copies = new Dictionary<EffectGroup, EffectGroup>();
+
+            HitEffect = Copy(HitEffect, source.HitEffect);
+            OpenHitEffect = Copy(OpenHitEffect, source.OpenHitEffect);
+            MissEffect = Copy(MissEffect, source.MissEffect);
+            OpenMissEffect = Copy(OpenMissEffect, source.OpenMissEffect);
+            SustainEffect = Copy(SustainEffect, source.SustainEffect);
+            PressedEffect = Copy(PressedEffect, source.PressedEffect);
+
+            EffectGroup Copy(EffectGroup old, EffectGroup effect)
+            {
+                if (effect == null) return old;
+                if (old != null) old.gameObject.SetActive(false);
+                if (copies.TryGetValue(effect, out var copy)) return copy;
+
+                copy = Instantiate(effect, root);
+                Transform original = effect.transform;
+                Transform sourceRoot = source.transform;
+                copy.transform.localPosition = sourceRoot.InverseTransformPoint(original.position);
+                copy.transform.localRotation = Quaternion.Inverse(sourceRoot.rotation) * original.rotation;
+                var sourceScale = sourceRoot.lossyScale;
+                var scale = original.lossyScale;
+                copy.transform.localScale = new Vector3(
+                    sourceScale.x == 0f ? scale.x : scale.x / sourceScale.x,
+                    sourceScale.y == 0f ? scale.y : scale.y / sourceScale.y,
+                    sourceScale.z == 0f ? scale.z : scale.z / sourceScale.z);
+                copies.Add(effect, copy);
+                return copy;
+            }
+        }
+
         internal void HideFretGeometry()
         {
             foreach (var renderer in GetComponentsInChildren<MeshRenderer>(true))
