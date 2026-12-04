@@ -106,6 +106,13 @@ namespace YARG.Themes
             cached = Instantiate(prefab, _guitarTemplates);
             var bind = cached.AddComponent<Fret>();
             bind.ThemeBind = cached.GetComponent<ThemeFret>();
+            if (fret.Id != effects.Id && (effects.AssetBundleThemePath != null || effects.CustomBundlePath != null))
+            {
+                var effectPrefab = GetThemeContainer(effects, VisualStyle.FiveFretGuitar)
+                    .GetThemeComponent().GetModelForVisualStyle(VisualStyle.FiveFretGuitar, FRET_PREFAB_NAME);
+                if (effectPrefab != null && effectPrefab != prefab && effectPrefab.TryGetComponent<ThemeFret>(out var source))
+                    bind.ThemeBind.UseEffectsFrom(source);
+            }
             _guitarVisuals.OverrideFrets(bind, fret, effects);
             cached.SetActive(false);
             _guitarPrefabs.Add(key, cached);
