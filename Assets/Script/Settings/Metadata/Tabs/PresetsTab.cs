@@ -54,10 +54,7 @@ namespace YARG.Settings.Metadata
                 null,
                 true),
 
-            new PresetSubTab<ThemePreset>(
-                CustomContentManager.ThemePresets,
-                new TrackPreviewBuilder { UseSelectedGuitarTheme = true },
-                false),
+            new GuitarThemePresetSubTab(),
 
             new CareerPresetSubTab(
                 CustomContentManager.Careers,

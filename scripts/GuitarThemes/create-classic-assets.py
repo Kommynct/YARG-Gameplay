@@ -160,7 +160,7 @@ def main():
     ring = dict(model="ring.obj", scale=[1, 1, 1], offset=[0, 0.026, 0],
                 rotation=[0, 0, 0], duration=0.23, expand=2.1, rise=0.015,
                 particles=0, metallic=0.0, smoothness=0.32, emission=1.8, disabled=False)
-    rings = manifest("ring-flames", "Ring Flames", RINGS, hitEffect=ring)
+    rings = manifest("ring-flames", "Ring Flames", RINGS, effectsOnly=True, hitEffect=ring)
     solid("ring", circle, [(0.12, 0, "shadow"), (0.134, 0.008, "color"),
           (0.113, 0.013, "hot"), (0.089, 0.008, "color"), (0.081, 0, "shadow")], rings, False)
 
