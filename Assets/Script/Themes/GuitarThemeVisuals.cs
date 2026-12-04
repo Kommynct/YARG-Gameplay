@@ -12,14 +12,13 @@ namespace YARG.Themes
         private readonly Transform _parent;
         private readonly GuitarThemeAssets _assets;
         private readonly Shader _lit;
-        private readonly Shader _ringFlame;
+        private Shader _ringFlame;
 
         internal GuitarThemeVisuals(Transform parent, GuitarThemeAssets assets)
         {
             _parent = parent;
             _assets = assets;
             _lit = Shader.Find("Shader Graphs/YargLit");
-            _ringFlame = Shader.Find(GuitarThemeAssets.RingFlameShader);
         }
 
         internal void OverrideNotes(Dictionary<ThemeNoteType, GameObject> models, bool starPower,
@@ -91,7 +90,7 @@ namespace YARG.Themes
             }
         }
 
-        internal void OverrideFrets(Fret fret, ThemePreset appearance, ThemePreset hit, ThemePreset activation)
+        internal void OverrideFrets(Fret fret, ThemePreset appearance, ThemePreset hit, ThemePreset activation, GameObject stockFret)
         {
             if (_lit == null) return;
             var presets = CustomContentManager.ThemePresets;
@@ -119,11 +118,12 @@ namespace YARG.Themes
                     strikeline.Vector("rotation", Vector3.zero, -360f, 360f));
             }
 
-            ConfigureEffect(fret, new GuitarThemeProperties(presets.GetGuitarTheme(hit).Chain, "hitEffect"), false);
+            ConfigureEffect(fret, new GuitarThemeProperties(presets.GetGuitarTheme(hit).Chain, "hitEffect"),
+                false, stockFret);
             ConfigureEffect(fret, new GuitarThemeProperties(presets.GetGuitarTheme(activation).Chain, "activationEffect"), true);
         }
 
-        private void ConfigureEffect(Fret fret, GuitarThemeProperties properties, bool activation)
+        private void ConfigureEffect(Fret fret, GuitarThemeProperties properties, bool activation, GameObject stockFret = null)
         {
             var asset = properties.Mesh(_assets);
             if (asset == null && !properties.Bool("disabled")) return;
@@ -132,7 +132,7 @@ namespace YARG.Themes
             if (asset != null)
             {
                 renderer = AddModel(fret.transform, activation ? "Theme activation" : "Theme hit", asset,
-                    properties, isRingFlame ? _ringFlame : null);
+                    properties, isRingFlame ? GetRingFlameShader(stockFret) : null);
                 renderer.gameObject.SetActive(false);
             }
 
@@ -179,6 +179,19 @@ namespace YARG.Themes
             }
             if (activation) fret.FolderActivationEffect = effect;
             else fret.FolderHitEffect = effect;
+        }
+
+        private Shader GetRingFlameShader(GameObject stockFret)
+        {
+            if (_ringFlame != null) return _ringFlame;
+            // The stock fret references the shader even when Shader.Find cannot see it.
+            foreach (var particles in stockFret.GetComponentsInChildren<ParticleSystemRenderer>(true))
+            {
+                var shader = particles.sharedMaterial?.shader;
+                if (shader != null && shader.name == GuitarThemeAssets.RingFlameShader)
+                    return _ringFlame = shader;
+            }
+            return _ringFlame = Shader.Find(GuitarThemeAssets.RingFlameShader) ?? Shader.Find("Sprites/Default");
         }
 
         internal void OverrideSustains(FiveFretGuitarNoteElement element, ThemePreset selected)
