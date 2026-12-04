@@ -3,6 +3,7 @@ using TMPro;
 using UnityEngine;
 using YARG.Core.Game;
 using YARG.Settings.Metadata;
+using YARG.Themes;
 
 namespace YARG.Menu.Settings
 {
@@ -22,7 +23,7 @@ namespace YARG.Menu.Settings
             _dropdown.options.Clear();
 
             // Add the defaults
-            _presetsByIndex = _tab.SelectedContent.AddOptionsToDropdown(_dropdown);
+            _presetsByIndex = _tab.SelectedContent.AddOptionsToDropdown(_dropdown, preset => preset is not ThemePreset { EffectsOnly: true });
 
             // Set index
             _dropdown.SetValueWithoutNotify(_presetsByIndex.IndexOf(_tab.SelectedPreset));

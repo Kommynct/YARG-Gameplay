@@ -4,7 +4,7 @@ Open **Settings → Presets → Guitar Themes** to preview a theme, open the the
 
 Open **Profiles → Theme** to choose a theme for the current five-fret instrument. The **Five-fret theme components…** entry lets you select a guitar, bass, rhythm, or co-op instrument and override its notes, sustains, strikeline, and effects independently. **Use instrument theme** resets an individual component. **Use profile theme** resets the instrument's main choice to the profile's original theme selection.
 
-Classic Five-Fret includes the Ring Flames hit effect. Select **Ring Flames** under Effects to use it with another theme. **Classic Five-Fret High Contrast** uses distinct gem silhouettes, a brighter HOPO crown, wider sustain trails, and subdued effects. Pair it with a color profile that uses a palette you can distinguish. YARG's **Reduce Flashing Lights** setting suppresses bursts from folder themes. The lane, star power, miss, metal, and particle colors come from your color profile.
+Copy a theme under **Settings → Presets → Guitar Themes** to edit it. The copy has separate pickers for note style, star power note style, sustain style, fret style, hit effect, and star power activation effect. **Inherit from base theme** resets only the selected component. Pick **Ring Flames** in **Hit effect** to use it with those styles. **Classic Five-Fret High Contrast** uses distinct gem silhouettes, a brighter HOPO crown, wider sustain trails, and subdued effects. Pair it with a color profile that uses a palette you can distinguish. YARG's **Reduce Flashing Lights** setting suppresses bursts from folder themes. The lane, star power, miss, metal, and particle colors come from your color profile.
 
 ## Create a theme
 
@@ -23,6 +23,8 @@ The smallest useful example inherits Classic Five-Fret and changes only the widt
 ```
 
 Choose a new GUID for each theme and keep it stable after sharing. A duplicate GUID is rejected. `extends` refers to a theme by GUID, with a maximum of 16 levels. A missing parent falls back to Rectangular. A cycle or a chain that exceeds the limit uses Rectangular. When you omit a property, the nearest inherited value applies. Set a property to JSON `null` to clear an inherited value and use the renderer's fallback. A file name always resolves inside the folder that supplied the property.
+
+A `components` object records the style picks made in the menu. Its keys are `notes`, `starPowerNotes`, `sustains`, `strikeline`, `hitEffect`, and `activationEffect`. Each value is the GUID of an installed theme supplying that component. A missing key inherits the base theme's choice, if any. A theme with `"effectsOnly": true` appears in effect pickers for the effects it defines.
 
 ## Available components
 
