@@ -42,6 +42,7 @@ namespace YARG.Gameplay.Visuals
         private static readonly int FolderColor = Shader.PropertyToID("_Color");
         private MaterialPropertyBlock _folderBlock;
         private UnityEngine.Color _folderParticleColor;
+        internal UnityEngine.Color RingFlameColor { private get; set; }
         private UnityEngine.Color _folderOpenColor;
         private Vector3 _folderRestPosition;
         private bool _folderPressed;
@@ -454,7 +455,7 @@ namespace YARG.Gameplay.Visuals
         {
             if (FolderHitEffect.Override)
             {
-                if (!ReducedEffects) FolderHitEffect.Play(_folderParticleColor, _folderBlock);
+                if (!ReducedEffects) FolderHitEffect.Play(FolderHitEffect.IsRingFlame ? RingFlameColor : _folderParticleColor, _folderBlock);
                 return;
             }
             ThemeBind.HitEffect.Play();
@@ -507,7 +508,7 @@ namespace YARG.Gameplay.Visuals
         {
             if (FolderHitEffect.Override)
             {
-                if (!ReducedEffects) FolderHitEffect.Play(_folderOpenColor, _folderBlock);
+                if (!ReducedEffects) FolderHitEffect.Play(FolderHitEffect.IsRingFlame ? RingFlameColor : _folderOpenColor, _folderBlock);
                 return;
             }
             ThemeBind.OpenHitEffect.Play();

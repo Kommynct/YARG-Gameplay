@@ -18,6 +18,15 @@ namespace YARG.Themes
             Slots = slots;
         }
 
+        internal void EnsureVertexColors()
+        {
+            if (Mesh.HasVertexAttribute(UnityEngine.Rendering.VertexAttribute.Color)) return;
+
+            var colors = new Color32[Mesh.vertexCount];
+            Array.Fill(colors, new Color32(255, 255, 255, 255));
+            Mesh.SetColors(colors);
+        }
+
         public static GuitarThemeMesh ReadObj(string path)
         {
             const int maxVertices = 8192;

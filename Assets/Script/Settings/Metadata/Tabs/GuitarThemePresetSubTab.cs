@@ -13,6 +13,7 @@ namespace YARG.Settings.Metadata
         private static readonly (string Key, string Label)[] Components =
         {
             ("notes", "Note style"),
+            ("openNotes", "Open note style"),
             ("starPowerNotes", "Star power note style"),
             ("sustains", "Sustain style"),
             ("strikeline", "Fret style"),

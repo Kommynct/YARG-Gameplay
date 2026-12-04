@@ -12,16 +12,19 @@ namespace YARG.Themes
         private readonly Transform _parent;
         private readonly GuitarThemeAssets _assets;
         private readonly Shader _lit;
+        private readonly Shader _ringFlame;
 
         internal GuitarThemeVisuals(Transform parent, GuitarThemeAssets assets)
         {
             _parent = parent;
             _assets = assets;
             _lit = Shader.Find("Shader Graphs/YargLit");
+            _ringFlame = Shader.Find(GuitarThemeAssets.RingFlameShader);
         }
 
         internal void OverrideNotes(Dictionary<ThemeNoteType, GameObject> models, bool starPower,
-            ThemePresetContainer.GuitarThemeDefinitionForUse theme, Dictionary<ThemeNoteType, GameObject> regular)
+            ThemePresetContainer.GuitarThemeDefinitionForUse theme, Dictionary<ThemeNoteType, GameObject> regular,
+            bool? openOnly)
         {
             if (_lit == null) return;
 
@@ -29,6 +32,8 @@ namespace YARG.Themes
             var types = regular == null ? models.Keys.ToArray() : regular.Keys.Union(models.Keys).ToArray();
             foreach (var noteType in types)
             {
+                if (openOnly is bool open && ThemeManager.IsOpenNote(noteType) != open) continue;
+
                 string type = noteType == ThemeNoteType.HOPO ? "hopo" :
                     noteType == ThemeNoteType.OpenHOPO ? "openHopo" : noteType.ToString().ToLowerInvariant();
                 var properties = new GuitarThemeProperties(theme.Chain, group + "." + type);
@@ -122,10 +127,12 @@ namespace YARG.Themes
         {
             var asset = properties.Mesh(_assets);
             if (asset == null && !properties.Bool("disabled")) return;
+            bool isRingFlame = !activation && properties.Bool("ringFlame");
             MeshRenderer renderer = null;
             if (asset != null)
             {
-                renderer = AddModel(fret.transform, activation ? "Theme activation" : "Theme hit", asset, properties);
+                renderer = AddModel(fret.transform, activation ? "Theme activation" : "Theme hit", asset,
+                    properties, isRingFlame ? _ringFlame : null);
                 renderer.gameObject.SetActive(false);
             }
 
@@ -134,6 +141,7 @@ namespace YARG.Themes
                 Renderer = renderer,
                 Override = true,
                 Disabled = properties.Bool("disabled"),
+                IsRingFlame = isRingFlame,
                 Duration = properties.Number("duration", 0.2f, 0.04f, 1f),
                 Expand = properties.Number("expand", 1.6f, 1f, 4f),
                 Rise = properties.Number("rise", 0.025f, 0f, 0.25f),
@@ -217,13 +225,15 @@ namespace YARG.Themes
             style.Flat = properties.Bool("flat");
         }
 
-        private MeshRenderer AddModel(Transform parent, string name, GuitarThemeMesh asset, GuitarThemeProperties properties) =>
+        private MeshRenderer AddModel(Transform parent, string name, GuitarThemeMesh asset,
+            GuitarThemeProperties properties, Shader shader = null) =>
             AddModel(parent, name, asset, properties, properties.Vector("scale", Vector3.one, 0.02f, 5f),
-                properties.Vector("offset", Vector3.zero, -2f, 2f), properties.Vector("rotation", Vector3.zero, -360f, 360f));
+                properties.Vector("offset", Vector3.zero, -2f, 2f), properties.Vector("rotation", Vector3.zero, -360f, 360f),
+                shader);
 
         private MeshRenderer AddModel(Transform parent, string name, GuitarThemeMesh asset, GuitarThemeProperties properties,
-            Vector3 scale, Vector3 offset, Vector3 rotation) =>
-            _assets.AddModel(parent, name, asset, _lit, properties.Texture(_assets),
+            Vector3 scale, Vector3 offset, Vector3 rotation, Shader shader = null) =>
+            _assets.AddModel(parent, name, asset, shader ?? _lit, properties.Texture(_assets),
                 properties.Number("metallic", 0.12f, 0f, 1f), properties.Number("smoothness", 0.48f, 0f, 1f),
                 scale, offset, rotation);
     }
