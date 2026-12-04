@@ -86,7 +86,7 @@ namespace YARG.Themes
             }
         }
 
-        internal void OverrideFrets(Fret fret, ThemePreset appearance, ThemePreset effects)
+        internal void OverrideFrets(Fret fret, ThemePreset appearance, ThemePreset hit, ThemePreset activation)
         {
             if (_lit == null) return;
             var presets = CustomContentManager.ThemePresets;
@@ -114,9 +114,8 @@ namespace YARG.Themes
                     strikeline.Vector("rotation", Vector3.zero, -360f, 360f));
             }
 
-            var chain = presets.GetGuitarTheme(effects).Chain;
-            ConfigureEffect(fret, new GuitarThemeProperties(chain, "hitEffect"), false);
-            ConfigureEffect(fret, new GuitarThemeProperties(chain, "activationEffect"), true);
+            ConfigureEffect(fret, new GuitarThemeProperties(presets.GetGuitarTheme(hit).Chain, "hitEffect"), false);
+            ConfigureEffect(fret, new GuitarThemeProperties(presets.GetGuitarTheme(activation).Chain, "activationEffect"), true);
         }
 
         private void ConfigureEffect(Fret fret, GuitarThemeProperties properties, bool activation)
@@ -177,7 +176,8 @@ namespace YARG.Themes
         internal void OverrideSustains(FiveFretGuitarNoteElement element, ThemePreset selected)
         {
             if (_lit == null) return;
-            var chain = CustomContentManager.ThemePresets.GetGuitarTheme(selected).Chain;
+            var presets = CustomContentManager.ThemePresets;
+            var chain = presets.GetGuitarTheme(presets.GetComponentPreset(selected, "sustains")).Chain;
             ConfigureSustain(element.NormalSustain, new GuitarThemeProperties(chain, "sustain"));
             ConfigureSustain(element.OpenSustain, new GuitarThemeProperties(chain, "openSustain"));
         }
@@ -185,7 +185,8 @@ namespace YARG.Themes
         internal SustainLine CreatePreviewSustain(Transform parent, ThemePreset selected, bool open)
         {
             if (_lit == null) return null;
-            var chain = CustomContentManager.ThemePresets.GetGuitarTheme(selected).Chain;
+            var presets = CustomContentManager.ThemePresets;
+            var chain = presets.GetGuitarTheme(presets.GetComponentPreset(selected, "sustains")).Chain;
             var properties = new GuitarThemeProperties(chain, open ? "openSustain" : "sustain");
             if (properties.IsEmpty) return null;
             var container = new GameObject(open ? "Open sustain preview" : "Sustain preview");

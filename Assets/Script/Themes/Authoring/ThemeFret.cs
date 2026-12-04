@@ -88,7 +88,7 @@ namespace YARG.Themes
             return _secondaryInnerMaterials?.Select(i => i.Mesh.materials[i.MaterialIndex]) ?? System.Linq.Enumerable.Empty<Material>();
         }
 
-        internal void UseEffectsFrom(ThemeFret source)
+        internal void UseEffectsFrom(ThemeFret source, bool hitOnly = false)
         {
             var root = new GameObject("Selected fret effects").transform;
             root.SetParent(transform, false);
@@ -96,10 +96,13 @@ namespace YARG.Themes
 
             HitEffect = Copy(HitEffect, source.HitEffect);
             OpenHitEffect = Copy(OpenHitEffect, source.OpenHitEffect);
-            MissEffect = Copy(MissEffect, source.MissEffect);
-            OpenMissEffect = Copy(OpenMissEffect, source.OpenMissEffect);
-            SustainEffect = Copy(SustainEffect, source.SustainEffect);
-            PressedEffect = Copy(PressedEffect, source.PressedEffect);
+            if (!hitOnly)
+            {
+                MissEffect = Copy(MissEffect, source.MissEffect);
+                OpenMissEffect = Copy(OpenMissEffect, source.OpenMissEffect);
+                SustainEffect = Copy(SustainEffect, source.SustainEffect);
+                PressedEffect = Copy(PressedEffect, source.PressedEffect);
+            }
 
             EffectGroup Copy(EffectGroup old, EffectGroup effect)
             {

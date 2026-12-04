@@ -45,10 +45,18 @@ namespace YARG.Player
         public static ThemePreset GetGuitarTheme(YargProfile profile, Instrument instrument, GuitarComponent component)
         {
             var themes = CustomContentManager.ThemePresets;
-            return themes.GetPresetById(GetGuitarThemeId(profile, instrument, component))
-                ?? themes.GetPresetById(GetGuitarThemeId(profile, instrument, GuitarComponent.Theme))
-                ?? themes.GetPresetById(profile.ThemePreset)
-                ?? ThemePreset.Default;
+            var selection = themes.GetPresetById(GetGuitarThemeId(profile, instrument, component));
+            if (Applies(selection)) return selection;
+
+            var instrumentTheme = themes.GetPresetById(GetGuitarThemeId(profile, instrument, GuitarComponent.Theme));
+            if (Applies(instrumentTheme)) return instrumentTheme;
+
+            var profileTheme = themes.GetPresetById(profile.ThemePreset);
+            return Applies(profileTheme) ? profileTheme : ThemePreset.Default;
+
+            // An older profile may have selected an effect-only preset as its whole theme.
+            bool Applies(ThemePreset preset) =>
+                preset != null && (!preset.EffectsOnly || component == GuitarComponent.Effects);
         }
 
         public static void SetGuitarTheme(YargProfile profile, Instrument instrument, GuitarComponent component, Guid id)
