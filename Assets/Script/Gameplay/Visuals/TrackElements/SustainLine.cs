@@ -1,6 +1,7 @@
 ﻿using UnityEngine;
 using YARG.Assets.Script.Gameplay.Player;
 using YARG.Gameplay.Player;
+using YARG.Themes;
 
 namespace YARG.Gameplay.Visuals
 {
@@ -29,6 +30,20 @@ namespace YARG.Gameplay.Visuals
         [SerializeField]
         private bool _setShaderProperties = true;
 
+        private GuitarSustainStyle _folderStyle;
+        private static readonly int BaseColor = Shader.PropertyToID("_BaseColor");
+        private static readonly int LegacyColor = Shader.PropertyToID("_Color");
+        private static readonly int MainTexture = Shader.PropertyToID("_MainTex");
+        private static readonly int BaseMap = Shader.PropertyToID("_BaseMap");
+        private MaterialPropertyBlock _folderCapProperties;
+        private MaterialPropertyBlock _folderLineProperties;
+
+        internal void SetPreviewMaterial(Material material)
+        {
+            _sustainMaterial = material;
+            _setShaderProperties = false;
+        }
+
         private MeshRenderer _meshRenderer;
         private MeshFilter _meshFilter;
         private Mesh _sustainMesh;
@@ -53,6 +68,12 @@ namespace YARG.Gameplay.Visuals
         private void Awake()
         {
             _player = GetComponentInParent<TrackPlayer>();
+            _folderStyle = GetComponent<GuitarSustainStyle>();
+            if (_folderStyle != null)
+            {
+                if (_folderStyle.Width > 0f) _sustainWidth = _folderStyle.Width;
+                if (_folderStyle.Crown > 0f) _subdivisions = Mathf.Max(4, _subdivisions);
+            }
 
             // Setup mesh components
             _meshRenderer = GetComponent<MeshRenderer>();
@@ -70,8 +91,22 @@ namespace YARG.Gameplay.Visuals
             // Create material instance
             if (_sustainMaterial != null)
             {
-                _materialInstance = new Material(_sustainMaterial);
-                _meshRenderer.material = _materialInstance;
+                if (_folderStyle != null)
+                {
+                    _meshRenderer.sharedMaterial = _sustainMaterial;
+                    _folderLineProperties = new MaterialPropertyBlock();
+                    if (_folderStyle.Texture != null)
+                    {
+                        _folderLineProperties.SetTexture(MainTexture, _folderStyle.Texture);
+                        _folderLineProperties.SetTexture(BaseMap, _folderStyle.Texture);
+                    }
+                    _meshRenderer.SetPropertyBlock(_folderLineProperties);
+                }
+                else
+                {
+                    _materialInstance = new Material(_sustainMaterial);
+                    _meshRenderer.sharedMaterial = _materialInstance;
+                }
             }
 
             // Create the mesh
@@ -179,7 +214,7 @@ namespace YARG.Gameplay.Visuals
         {
             _hitState = state;
 
-            if (_materialInstance == null) return;
+            if (_materialInstance == null && _folderLineProperties == null) return;
 
             Color color = GetBrighterColorIfTooDark(c);
 
@@ -189,22 +224,45 @@ namespace YARG.Gameplay.Visuals
                 color = Color.Lerp(color, GetBrighterColorIfTooDark(_secondaryColor.Value), 0.5f);
             }
 
+            if (_folderStyle != null && _folderStyle.EndCap != null)
+            {
+                _folderCapProperties ??= new MaterialPropertyBlock();
+                var capColor = state == SustainState.Missed ? MissedNoteColor : color;
+                _folderCapProperties.SetColor(BaseColor, capColor);
+                _folderCapProperties.SetColor(LegacyColor, capColor);
+                _folderStyle.EndCap.SetPropertyBlock(_folderCapProperties);
+            }
+
+            if (_folderLineProperties != null)
+            {
+                if (state == SustainState.Missed) color = MissedNoteColor;
+                float emission = state == SustainState.Hitting ? 3f : state == SustainState.Missed ? 0.4f : 1f;
+                _folderLineProperties.SetColor(BaseColor, color);
+                _folderLineProperties.SetColor(LegacyColor, color);
+                _folderLineProperties.SetColor(EmissionColor, color * emission);
+                _folderLineProperties.SetInt(IsActive, state == SustainState.Hitting ? 1 : 0);
+                _folderLineProperties.SetFloat(WhammyAmount, _whammyFactor);
+                _meshRenderer.SetPropertyBlock(_folderLineProperties);
+                if (state == SustainState.Missed) ResetAmplitudes();
+                return;
+            }
+
             switch (state)
             {
                 case SustainState.Waiting:
                     _materialInstance.color = color;
                     _materialInstance.SetColor(EmissionColor, color);
-                    _materialInstance.SetInt(IsActive, 0);
+                    if (_materialInstance.HasProperty(IsActive)) _materialInstance.SetInt(IsActive, 0);
                     break;
                 case SustainState.Hitting:
                     _materialInstance.color = color;
                     _materialInstance.SetColor(EmissionColor, color * 3f);
-                    _materialInstance.SetInt(IsActive, 1);
+                    if (_materialInstance.HasProperty(IsActive)) _materialInstance.SetInt(IsActive, 1);
                     break;
                 case SustainState.Missed:
                     _materialInstance.color = MissedNoteColor;
                     _materialInstance.SetColor(EmissionColor, MissedNoteColor * 0.4f);
-                    _materialInstance.SetInt(IsActive, 0);
+                    if (_materialInstance.HasProperty(IsActive)) _materialInstance.SetInt(IsActive, 0);
                     ResetAmplitudes();
                     break;
             }
@@ -217,7 +275,7 @@ namespace YARG.Gameplay.Visuals
 
         private void ResetAmplitudes()
         {
-            if (!_setShaderProperties || _materialInstance == null) return;
+            if (!_setShaderProperties) return;
 
             _whammyFactor = 0f;
         }
@@ -248,7 +306,8 @@ namespace YARG.Gameplay.Visuals
 
         private void UpdateAnimation()
         {
-            if (!_setShaderProperties || _hitState != SustainState.Hitting || _materialInstance == null)
+            if ((_folderStyle != null && _folderStyle.Flat) || !_setShaderProperties || _hitState != SustainState.Hitting ||
+                (_materialInstance == null && _folderLineProperties == null))
             {
                 return;
             }
@@ -268,7 +327,15 @@ namespace YARG.Gameplay.Visuals
             }
 
             // Change line amplitude
-            _materialInstance.SetFloat(WhammyAmount, _whammyFactor);
+            if (_folderLineProperties != null)
+            {
+                _folderLineProperties.SetFloat(WhammyAmount, _whammyFactor);
+                _meshRenderer.SetPropertyBlock(_folderLineProperties);
+            }
+            else
+            {
+                _materialInstance.SetFloat(WhammyAmount, _whammyFactor);
+            }
         }
 
         private void UpdateMeshGeometry()
@@ -280,13 +347,17 @@ namespace YARG.Gameplay.Visuals
             EnsureMeshBuffers(subdivisions);
             int verticesPerEdge = subdivisions + 1;
             float halfWidth = _sustainWidth * 0.5f;
+            if (_folderStyle != null && _folderStyle.EndCap != null)
+            {
+                _folderStyle.EndCap.transform.localPosition = new Vector3(0f, 0.01f + _folderStyle.Height + _folderStyle.Crown, _currentLength);
+            }
 
             // Create start edge vertices (at _currentStartZ)
             for (int i = 0; i < verticesPerEdge; i++)
             {
                 float t = (float)i / subdivisions; // 0 to 1 across the width
                 float x = Mathf.Lerp(-halfWidth, halfWidth, t);
-                _vertices[i] = new Vector3(x, 0f, _currentStartZ);
+                _vertices[i] = new Vector3(x, CrownHeight(t), _currentStartZ);
                 _normals[i] = Vector3.up;
                 _uvs[i] = new Vector2(_currentLength - _currentStartZ, 1f - t);
             }
@@ -296,7 +367,7 @@ namespace YARG.Gameplay.Visuals
             {
                 float t = (float)i / subdivisions; // 0 to 1 across the width
                 float x = Mathf.Lerp(-halfWidth, halfWidth, t);
-                _vertices[verticesPerEdge + i] = new Vector3(x, 0.01f, _currentLength); // Slightly elevated
+                _vertices[verticesPerEdge + i] = new Vector3(x, 0.01f + CrownHeight(t), _currentLength); // Slightly elevated
                 _normals[verticesPerEdge + i] = Vector3.up;
                 _uvs[verticesPerEdge + i] = new Vector2(0f, 1f - t);
             }
@@ -307,6 +378,9 @@ namespace YARG.Gameplay.Visuals
             _sustainMesh.RecalculateNormals();
             _sustainMesh.RecalculateBounds();
         }
+
+        private float CrownHeight(float t) => _folderStyle != null
+            ? _folderStyle.Height + _folderStyle.Crown * 4f * t * (1f - t) : 0f;
 
         private void OnDestroy()
         {

@@ -1,0 +1,283 @@
+{
+  "version": 1,
+  "id": "3a43f698-b785-4d1b-a2ec-3b305d63decc",
+  "name": "Classic Five-Fret (Clone Hero-inspired)",
+  "extends": "4a686721-4fa5-4cd5-8b80-89a3c12277fa",
+  "notes": {
+    "normal": {
+      "model": "normal.obj",
+      "texture": "gem-shine.png",
+      "metallic": 0.03,
+      "smoothness": 0.72,
+      "emission": 0.23,
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "offset": [
+        0,
+        0,
+        0
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ]
+    },
+    "hopo": {
+      "model": "hopo.obj",
+      "texture": "gem-shine.png",
+      "metallic": 0.03,
+      "smoothness": 0.72,
+      "emission": 0.23,
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "offset": [
+        0,
+        0,
+        0
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ]
+    },
+    "tap": {
+      "model": "tap.obj",
+      "texture": "gem-shine.png",
+      "metallic": 0.03,
+      "smoothness": 0.72,
+      "emission": 0.23,
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "offset": [
+        0,
+        0,
+        0
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ]
+    },
+    "open": {
+      "model": "open.obj",
+      "texture": "gem-shine.png",
+      "metallic": 0.03,
+      "smoothness": 0.72,
+      "emission": 0.23,
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "offset": [
+        0,
+        0,
+        0
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ]
+    },
+    "openHopo": {
+      "model": "openHopo.obj",
+      "texture": "gem-shine.png",
+      "metallic": 0.03,
+      "smoothness": 0.72,
+      "emission": 0.23,
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "offset": [
+        0,
+        0,
+        0
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ]
+    }
+  },
+  "starPowerNotes": {
+    "normal": {
+      "model": "normal-sp.obj",
+      "texture": "gem-shine.png",
+      "metallic": 0.03,
+      "smoothness": 0.72,
+      "emission": 0.23,
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "offset": [
+        0,
+        0,
+        0
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ]
+    },
+    "hopo": {
+      "model": "hopo-sp.obj",
+      "texture": "gem-shine.png",
+      "metallic": 0.03,
+      "smoothness": 0.72,
+      "emission": 0.23,
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "offset": [
+        0,
+        0,
+        0
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ]
+    },
+    "tap": {
+      "model": "tap-sp.obj",
+      "texture": "gem-shine.png",
+      "metallic": 0.03,
+      "smoothness": 0.72,
+      "emission": 0.23,
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "offset": [
+        0,
+        0,
+        0
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ]
+    },
+    "open": {
+      "model": "open-sp.obj",
+      "texture": "gem-shine.png",
+      "metallic": 0.03,
+      "smoothness": 0.72,
+      "emission": 0.23,
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "offset": [
+        0,
+        0,
+        0
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ]
+    },
+    "openHopo": {
+      "model": "openHopo-sp.obj",
+      "texture": "gem-shine.png",
+      "metallic": 0.03,
+      "smoothness": 0.72,
+      "emission": 0.23,
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "offset": [
+        0,
+        0,
+        0
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ]
+    }
+  },
+  "strikeline": {
+    "model": "fret.obj",
+    "pressedModel": "fret-pressed.obj",
+    "pressDepth": 0.012,
+    "offset": [
+      0,
+      0,
+      0
+    ],
+    "metallic": 0.08,
+    "smoothness": 0.68
+  },
+  "sustain": {
+    "width": 0.077,
+    "height": 0.006,
+    "crown": 0.012,
+    "texture": "tail-shine.png",
+    "endCap": "cap.obj",
+    "endCapScale": 1.0,
+    "flat": false
+  },
+  "openSustain": {
+    "width": 1.76,
+    "height": 0.004,
+    "texture": "tail-shine.png",
+    "flat": false
+  },
+  "activationEffect": {
+    "model": "activation.obj",
+    "scale": [
+      1,
+      1,
+      1
+    ],
+    "offset": [
+      0,
+      0.026,
+      0
+    ],
+    "rotation": [
+      0,
+      0,
+      0
+    ],
+    "duration": 0.34,
+    "expand": 2.4,
+    "rise": 0.015,
+    "particles": 6,
+    "metallic": 0.0,
+    "smoothness": 0.32,
+    "emission": 1.8,
+    "disabled": false
+  }
+}

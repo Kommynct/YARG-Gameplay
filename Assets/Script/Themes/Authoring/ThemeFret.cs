@@ -88,6 +88,30 @@ namespace YARG.Themes
             return _secondaryInnerMaterials?.Select(i => i.Mesh.materials[i.MaterialIndex]) ?? System.Linq.Enumerable.Empty<Material>();
         }
 
+        internal void HideFretGeometry()
+        {
+            foreach (var renderer in GetComponentsInChildren<MeshRenderer>(true))
+            {
+                if (renderer.GetComponentInParent<EffectGroup>() == null)
+                {
+                    renderer.enabled = false;
+                }
+            }
+            _coloredMaterials = System.Array.Empty<MeshMaterialIndex>();
+            _innerMaterials = System.Array.Empty<MeshMaterialIndex>();
+        }
+
+        internal void TransformFretGeometry(Vector3 scale, Vector3 offset, Vector3 rotation)
+        {
+            foreach (var renderer in GetComponentsInChildren<MeshRenderer>(true))
+            {
+                if (renderer.GetComponentInParent<EffectGroup>() != null || renderer.transform == transform) continue;
+                renderer.transform.localScale = Vector3.Scale(renderer.transform.localScale, scale);
+                renderer.transform.localPosition += offset;
+                renderer.transform.localRotation *= Quaternion.Euler(rotation);
+            }
+        }
+
         public void SetBreMode(bool breMode)
         {
             HitEffect.SetBreMode(breMode);

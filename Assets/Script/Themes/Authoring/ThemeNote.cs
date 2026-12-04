@@ -72,6 +72,16 @@ namespace YARG.Themes
         public IEnumerable<MeshEmissionMaterialIndex> ColoredMetalMaterials => _coloredMetalMaterials;
         public IEnumerable<MeshEmissionMaterialIndex> ColoredSecondaryMaterials => _coloredSecondaryMaterials;
 
+        internal void CopyBindingsTo(ThemeNote target)
+        {
+            target.NoteType = NoteType;
+            target.StarPowerVariant = StarPowerVariant;
+            target._coloredMaterials = _coloredMaterials;
+            target._coloredMaterialsNoStarPower = _coloredMaterialsNoStarPower;
+            target._coloredMetalMaterials = _coloredMetalMaterials;
+            target._coloredSecondaryMaterials = _coloredSecondaryMaterials;
+        }
+
         private void OnDrawGizmos()
         {
             Gizmos.color = Color.green;

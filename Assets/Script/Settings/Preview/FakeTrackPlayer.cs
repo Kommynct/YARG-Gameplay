@@ -12,6 +12,7 @@ using YARG.Gameplay.Visuals;
 using YARG.Helpers;
 using YARG.Helpers.Extensions;
 using YARG.Menu.Settings;
+using YARG.Player;
 using YARG.Settings.Customization;
 using YARG.Settings.Metadata;
 using YARG.Themes;
@@ -231,6 +232,12 @@ namespace YARG.Settings.Preview
         private Material _proKeysOverlayMaterial;
 
         public bool ForceShowHitWindow { get; set; }
+        public bool UseSelectedGuitarTheme { get; set; }
+        public bool ShowThemeHits => UseSelectedGuitarTheme && SelectedGameMode == GameMode.FiveFretGuitar;
+        private int _guitarThemeRevision;
+        private float _nextThemeCheck;
+        private GameObject _previewNotePrefab;
+
 
         private bool _forceGroove;
         public bool ForceGroove
@@ -256,6 +263,7 @@ namespace YARG.Settings.Preview
                 if (_trackMaterial != null)
                 {
                     _trackMaterial.StarpowerMode = value;
+                    if (value && ShowThemeHits) _fretArray.PlayThemeActivation();
                 }
             }
         }
@@ -359,7 +367,9 @@ namespace YARG.Settings.Preview
 
                 CurrentGameModeInfo = info;
             }
-            var theme = ThemePreset.Default;
+            CustomContentManager.ThemePresets.RefreshFolders();
+            _guitarThemeRevision = CustomContentManager.ThemePresets.Revision;
+            var theme = GetPreviewTheme();
             var colorProfile = PresetsTab.GetLastSelectedPreset(CustomContentManager.ColorProfiles);
 
             // If we aren't using Pro Keys, then the passed instrument doesn't really matter; arbitrarily pass Five-Fret Guitar
@@ -387,21 +397,18 @@ namespace YARG.Settings.Preview
                         CurrentGameModeInfo.LaneCount,
                         CurrentGameModeInfo.KickFretPrefab,
                         CurrentGameModeInfo.FretColorProvider(colorProfile),
-                        theme,
+                        style == VisualStyle.FiveFretGuitar
+                            ? GetAssignedComponent(ProfileCustomization.GuitarComponent.Strikeline) : theme,
                         style,
-                        dualHalfFrets: SelectedGameMode == GameMode.SixFretGuitar
+                        dualHalfFrets: SelectedGameMode == GameMode.SixFretGuitar,
+                        effects: style == VisualStyle.FiveFretGuitar
+                            ? GetAssignedComponent(ProfileCustomization.GuitarComponent.Effects) : null
                     );
                 }
                 _fretArray.transform.SetLayerRecursive(LayerMask.NameToLayer("Settings Preview"));
             }
 
-            // Create the note prefab (this has to be specially done, because
-            // TrackElements need references to the GameManager)
-            var prefab = FakeNote.CreateFakeNoteFromTheme(theme,
-                CurrentGameModeInfo.NoteVisualStyle ?? style);
-            prefab.transform.parent = transform;
-            prefab.SetActive(false);
-            _notePool.SetPrefabAndReset(prefab);
+            SetPreviewNotes(theme, CurrentGameModeInfo.NoteVisualStyle ?? style);
 
             // Show hit window if enabled
             _hitWindow.gameObject.SetActive(SettingsManager.Settings.ShowHitWindow.Value || ForceShowHitWindow);
@@ -415,8 +422,67 @@ namespace YARG.Settings.Preview
             var camera = _cameraPositioner.GetComponent<Camera>();
             highwayRenderer.AddPlayerParams(transform.position, camera, 0, 0, 0, 0, false);
 
+            // The highway renderer can claim the target when this preview is enabled.
+            // Bind the settings panel's texture after the renderer finishes initializing.
+            var previewTexture = camera.GetComponent<CameraPreviewTexture>();
+            if (previewTexture == null) previewTexture = camera.gameObject.AddComponent<CameraPreviewTexture>();
+            previewTexture.Bind();
+
             // Force update it as well to make sure it's right before any settings are changed
             OnSettingChanged();
+        }
+
+        private ThemePreset GetPreviewTheme() => GetAssignedComponent(ProfileCustomization.GuitarComponent.Notes);
+
+        private ThemePreset GetAssignedComponent(ProfileCustomization.GuitarComponent component)
+        {
+            if (SelectedGameMode != GameMode.FiveFretGuitar) return ThemePreset.Default;
+            if (UseSelectedGuitarTheme) return PresetsTab.GetLastSelectedPreset(CustomContentManager.ThemePresets);
+            foreach (var player in PlayerContainer.Players)
+            {
+                var profile = player.Profile;
+                if (player.SittingOut || profile.GameMode != GameMode.FiveFretGuitar) continue;
+                var instrument = ProfileCustomization.HasGuitarThemes(profile.PreferredInstrument)
+                    ? profile.PreferredInstrument : Instrument.FiveFretGuitar;
+                return ProfileCustomization.GetGuitarTheme(profile, instrument, component);
+            }
+            return ThemePreset.Default;
+        }
+
+        private void SetPreviewNotes(ThemePreset theme, VisualStyle style)
+        {
+            if (_previewNotePrefab != null) Destroy(_previewNotePrefab);
+            _previewNotePrefab = FakeNote.CreateFakeNoteFromTheme(theme, style,
+                ShowThemeHits ? GetAssignedComponent(ProfileCustomization.GuitarComponent.Sustains) : null);
+            _previewNotePrefab.transform.SetParent(transform, false);
+            _previewNotePrefab.SetActive(false);
+            _notePool.SetPrefabAndReset(_previewNotePrefab);
+        }
+
+        private void CheckThemeReload()
+        {
+            if (SelectedGameMode != GameMode.FiveFretGuitar || Time.unscaledTime < _nextThemeCheck) return;
+            _nextThemeCheck = Time.unscaledTime + 1f;
+            var presets = CustomContentManager.ThemePresets;
+            presets.RefreshFolders();
+            if (_guitarThemeRevision == presets.Revision) return;
+
+            _guitarThemeRevision = presets.Revision;
+            var theme = GetPreviewTheme();
+            SetPreviewNotes(theme, VisualStyle.FiveFretGuitar);
+            _fretArray.Initialize(CurrentGameModeInfo.HighwayOrdering, CurrentGameModeInfo.LaneCount,
+                CurrentGameModeInfo.KickFretPrefab, CurrentGameModeInfo.FretColorProvider(
+                    PresetsTab.GetLastSelectedPreset(CustomContentManager.ColorProfiles)),
+                GetAssignedComponent(ProfileCustomization.GuitarComponent.Strikeline), VisualStyle.FiveFretGuitar,
+                effects: GetAssignedComponent(ProfileCustomization.GuitarComponent.Effects));
+            _fretArray.transform.SetLayerRecursive(LayerMask.NameToLayer("Settings Preview"));
+            OnSettingChanged();
+        }
+
+        internal void PlayThemeHit(FakeNoteData note)
+        {
+            if (note.CenterNote) _fretArray.PlayFullWidthHitAnimation();
+            else _fretArray.PlayHitAnimation(note.Fret);
         }
 
         private void OnSettingChanged()
@@ -591,6 +657,8 @@ namespace YARG.Settings.Preview
                 return;
             }
 
+            CheckThemeReload();
+
             // Update the preview notes
             PreviewTime += Time.deltaTime;
 
@@ -622,6 +690,8 @@ namespace YARG.Settings.Preview
                 else
                 {
                     note = CurrentGameModeInfo.Generator.CreateNote(spawnTime, _random);
+                    if (ShowThemeHits && _random.Range(0, 6) == 0)
+                        note.SustainLength = 1.8f;
                 }
 
                 if (spotlightMiss)
@@ -638,7 +708,7 @@ namespace YARG.Settings.Preview
 
                 // Generate chord extras before lefty so fret comparisons
                 // are in the same (non-transformed) space.
-                if (!spotlight && !spotlightType)
+                if (!spotlight && !spotlightType && note.SustainLength == 0f)
                 {
                     foreach (var chordNote in CurrentGameModeInfo.Generator.CreateChordNotes(
                         spawnTime, note, _random))
@@ -662,7 +732,7 @@ namespace YARG.Settings.Preview
                 Destroy(_proKeysOverlayMaterial);
             }
 
-            if (_previewModeSupported)
+            if (_previewModeSupported && SettingsMenu.Instance != null)
             {
                 SettingsMenu.Instance.SettingChanged -= OnSettingChanged;
             }
