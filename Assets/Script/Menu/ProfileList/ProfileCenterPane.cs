@@ -18,6 +18,8 @@ using YARG.Menu.ProfileInfo;
 using YARG.Player;
 using YARG.Scores;
 using YARG.Settings.Customization;
+using YARG.Themes;
+using GuitarComponent = YARG.Player.ProfileCustomization.GuitarComponent;
 
 namespace YARG.Menu.ProfileList
 {
@@ -179,6 +181,7 @@ namespace YARG.Menu.ProfileList
             _enginePresetsByIndex =
                 CustomContentManager.EnginePresets.AddOptionsToDropdown(_engineDropdown)
                     .Select(i => i.Id).ToList();
+            CustomContentManager.ThemePresets.RefreshFolders();
             _themesByIndex =
                 CustomContentManager.ThemePresets.AddOptionsToDropdown(_themeDropdown)
                     .Select(i => i.Id).ToList();
@@ -216,6 +219,20 @@ namespace YARG.Menu.ProfileList
             // TODO: Refactor presets so that this doesn't have to be so tightly coupled to the preset implementation
             //  We could use reflection to figure out what each alternate default changes and only show ones that
             //  change something relevant to the profile's game mode
+
+            if (profile.GameMode == GameMode.FiveFretGuitar)
+            {
+                _themeDropdown.options.Add(new TMP_Dropdown.OptionData("Five-fret theme components…"));
+            }
+            else
+            {
+                foreach (var preset in CustomContentManager.ThemePresets.DefaultPresets
+                    .Concat(CustomContentManager.ThemePresets.CustomPresets))
+                {
+                    if (preset.SupportedStyles.Count == 1 && preset.SupportedStyles[0] == VisualStyle.FiveFretGuitar)
+                        RemoveDropdownOption(_themeDropdown, _themesByIndex, preset.Id);
+                }
+            }
 
             // Solo Taps only changes FiveFretGuitar
             if (profile.GameMode is not GameMode.FiveFretGuitar)
@@ -285,7 +302,8 @@ namespace YARG.Menu.ProfileList
             _engineDropdown.SetValueWithoutNotify(
                 _enginePresetsByIndex.IndexOf(profile.EnginePreset));
             _themeDropdown.SetValueWithoutNotify(
-                _themesByIndex.IndexOf(profile.ThemePreset));
+                _themesByIndex.IndexOf(DisplayedThemeId(profile)));
+            _themeDropdown.RefreshShownValue();
             _colorProfileDropdown.SetValueWithoutNotify(
                 _colorProfilesByIndex.IndexOf(profile.ColorProfile));
             _cameraPresetDropdown.SetValueWithoutNotify(
@@ -571,12 +589,78 @@ namespace YARG.Menu.ProfileList
             Profile.StarPowerActivationType = _starPowerActivationTypesByIndex[_starPowerActivationTypeDropdown.value];
         }
 
+        private static Instrument GuitarInstrument(YargProfile profile) =>
+            ProfileCustomization.HasGuitarThemes(profile.PreferredInstrument) ? profile.PreferredInstrument :
+            ProfileCustomization.HasGuitarThemes(profile.CurrentInstrument) ? profile.CurrentInstrument : Instrument.FiveFretGuitar;
+
+        private static Guid DisplayedThemeId(YargProfile profile) => profile.GameMode == GameMode.FiveFretGuitar
+            ? ProfileCustomization.GetGuitarTheme(profile, GuitarInstrument(profile), GuitarComponent.Theme).Id
+            : profile.ThemePreset;
+
+        private void ShowGuitarThemeInstruments()
+        {
+            var dialog = DialogManager.Instance.ShowList("Five-fret theme components");
+            foreach (var instrument in GameMode.FiveFretGuitar.PossibleInstruments())
+            {
+                if (!ProfileCustomization.HasGuitarThemes(instrument)) continue;
+                dialog.AddListButton(instrument.ToLocalizedName(), () => ShowGuitarThemeComponents(instrument), closeOnClick: false);
+            }
+        }
+
+        private void ShowGuitarThemeComponents(Instrument instrument)
+        {
+            DialogManager.Instance.ClearDialog();
+            var dialog = DialogManager.Instance.ShowList(instrument.ToLocalizedName() + " theme");
+            foreach (var component in new[] { GuitarComponent.Theme, GuitarComponent.Notes, GuitarComponent.Sustains,
+                         GuitarComponent.Strikeline, GuitarComponent.Effects })
+            {
+                var resolved = ProfileCustomization.GetGuitarTheme(Profile, instrument, component);
+                dialog.AddListButton($"{component} · {resolved.Name}", () => ShowGuitarThemeChoices(instrument, component), closeOnClick: false);
+            }
+        }
+
+        private void ShowGuitarThemeChoices(Instrument instrument, GuitarComponent component)
+        {
+            DialogManager.Instance.ClearDialog();
+            var dialog = DialogManager.Instance.ShowList($"{instrument.ToLocalizedName()} · {component}");
+            dialog.AddListButton(component == GuitarComponent.Theme ? "Use profile theme" : "Use instrument theme",
+                () => Select(Guid.Empty), closeOnClick: false);
+
+            var themes = CustomContentManager.ThemePresets;
+            foreach (var preset in themes.DefaultPresets.Concat(themes.CustomPresets))
+            {
+                if (!preset.SupportedStyles.Contains(VisualStyle.FiveFretGuitar)) continue;
+                dialog.AddListButton(preset.Name, () => Select(preset.Id), closeOnClick: false);
+            }
+
+            void Select(Guid id)
+            {
+                ProfileCustomization.SetGuitarTheme(Profile, instrument, component, id);
+                PlayerContainer.NotifyProfileChanged(Profile);
+                UpdateCenterPane(Profile, _profileView);
+                ShowGuitarThemeComponents(instrument);
+            }
+        }
+
         public void ChangeTheme()
         {
-            var themeGuid = _themesByIndex[_themeDropdown.value];
+            int index = _themeDropdown.value;
+            if (index >= _themesByIndex.Count && Profile.GameMode == GameMode.FiveFretGuitar)
+            {
+                _themeDropdown.SetValueWithoutNotify(_themesByIndex.IndexOf(DisplayedThemeId(Profile)));
+                ShowGuitarThemeInstruments();
+                return;
+            }
+            if (index < 0 || index >= _themesByIndex.Count) return;
 
-            // Skip if there are no changes
-            if (themeGuid == Profile.ThemePreset) return;
+            var themeGuid = _themesByIndex[index];
+            if (themeGuid == DisplayedThemeId(Profile)) return;
+            if (Profile.GameMode == GameMode.FiveFretGuitar)
+            {
+                ProfileCustomization.SetGuitarTheme(Profile, GuitarInstrument(Profile), GuitarComponent.Theme, themeGuid);
+                PlayerContainer.NotifyProfileChanged(Profile);
+                return;
+            }
 
             Profile.ThemePreset = themeGuid;
 

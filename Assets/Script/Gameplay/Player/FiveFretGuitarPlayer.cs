@@ -250,13 +250,18 @@ namespace YARG.Gameplay.Player
 
         protected virtual void InitializeFretArray()
         {
+            var profile = Player.Profile;
+            var instrument = profile.CurrentInstrument;
+            var appearance = ProfileCustomization.GetGuitarTheme(profile, instrument, ProfileCustomization.GuitarComponent.Strikeline);
+            var effects = ProfileCustomization.GetGuitarTheme(profile, instrument, ProfileCustomization.GuitarComponent.Effects);
             _fretArray.Initialize(
                 HighwayOrdering,
                 LaneCount,
                 null,
                 Player.ColorProfile.FiveFretGuitar,
-                Player.ThemePreset,
-                VisualStyle.FiveFretGuitar
+                appearance,
+                VisualStyle.FiveFretGuitar,
+                effects: effects
             );
         }
 
@@ -470,6 +475,7 @@ namespace YARG.Gameplay.Player
         public override void SetStarPowerFX(bool active)
         {
             GameManager.ChangeStemReverbState(_stem, active);
+            if (active) _fretArray.PlayThemeActivation();
         }
 
         protected override void ResetVisuals()

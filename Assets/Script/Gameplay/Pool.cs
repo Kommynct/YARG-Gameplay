@@ -1,4 +1,4 @@
-using System.Collections.Generic;
+﻿using System.Collections.Generic;
 using System.Linq;
 using UnityEngine;
 using UnityEngine.Serialization;
@@ -62,6 +62,11 @@ namespace YARG.Gameplay
         {
             Prefab = newPrefab;
 
+            foreach (var item in _spawnedObjects)
+            {
+                OnReturned(item);
+                item.DisableIntoPool();
+            }
             transform.DestroyChildren();
             _pooled.Clear();
             _spawnedObjects.Clear();

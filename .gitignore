@@ -166,3 +166,7 @@ __pycache__/
 /appimage-staging/
 /dist/
 /scripts/AppImage/__pycache__/
+
+!/Tests/Gameplay/GuitarThemes/GuitarThemes.Tests.csproj
+/Tests/Gameplay/GuitarThemes/[Bb]in/
+/Tests/Gameplay/GuitarThemes/[Oo]bj/

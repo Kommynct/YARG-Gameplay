@@ -1,3 +1,4 @@
+﻿using YARG.Settings.Customization;
 using YARG.Input;
 ﻿using System;
 using System.Collections.Generic;
@@ -460,6 +461,7 @@ namespace YARG.Gameplay
                 int index = -1;
                 int highwayIndex = -1;
                 int vocalIndex = -1;
+                CustomContentManager.ThemePresets.RefreshFolders();
                 foreach (var player in YargPlayers)
                 {
                     player.IsScoreValid = true;

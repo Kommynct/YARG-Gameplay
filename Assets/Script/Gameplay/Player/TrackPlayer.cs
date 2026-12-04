@@ -535,8 +535,14 @@ namespace YARG.Gameplay.Player
 
             var style = VisualStyleHelpers.GetVisualStyle(gameMode, instrument);
 
-            var themePrefab = ThemeManager.Instance.CreateNotePrefabFromTheme(
-                Player.ThemePreset, style, NotePool.Prefab);
+            var theme = Player.ThemePreset;
+            ThemePreset sustain = null;
+            if (style == VisualStyle.FiveFretGuitar && ProfileCustomization.HasGuitarThemes(instrument))
+            {
+                theme = ProfileCustomization.GetGuitarTheme(Player.Profile, instrument, ProfileCustomization.GuitarComponent.Notes);
+                sustain = ProfileCustomization.GetGuitarTheme(Player.Profile, instrument, ProfileCustomization.GuitarComponent.Sustains);
+            }
+            var themePrefab = ThemeManager.Instance.CreateNotePrefabFromTheme(theme, style, NotePool.Prefab, sustain);
             NotePool.SetPrefabAndReset(themePrefab);
         }
 
