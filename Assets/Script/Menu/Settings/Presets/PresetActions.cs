@@ -97,7 +97,8 @@ namespace YARG.Menu.Settings
                 var preset = _tab.SelectedContent.ImportPreset(path);
                 if (preset is null) return;
 
-                _tab.SelectedPreset = preset;
+                if (preset is not ThemePreset { EffectsOnly: true })
+                    _tab.SelectedPreset = preset;
 
                 SettingsMenu.Instance.Refresh();
             });

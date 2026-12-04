@@ -2,6 +2,7 @@
   "version": 1,
   "id": "4a686721-4fa5-4cd5-8b80-89a3c12277fa",
   "name": "Ring Flames",
+  "effectsOnly": true,
   "hitEffect": {
     "model": "ring.obj",
     "scale": [

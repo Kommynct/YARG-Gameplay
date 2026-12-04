@@ -183,7 +183,8 @@ namespace YARG.Menu.ProfileList
                     .Select(i => i.Id).ToList();
             CustomContentManager.ThemePresets.RefreshFolders();
             _themesByIndex =
-                CustomContentManager.ThemePresets.AddOptionsToDropdown(_themeDropdown)
+                CustomContentManager.ThemePresets.AddOptionsToDropdown(_themeDropdown, preset =>
+                    preset is not ThemePreset { EffectsOnly: true })
                     .Select(i => i.Id).ToList();
             _colorProfilesByIndex =
                 CustomContentManager.ColorProfiles.AddOptionsToDropdown(_colorProfileDropdown)
@@ -629,7 +630,8 @@ namespace YARG.Menu.ProfileList
             var themes = CustomContentManager.ThemePresets;
             foreach (var preset in themes.DefaultPresets.Concat(themes.CustomPresets))
             {
-                if (!preset.SupportedStyles.Contains(VisualStyle.FiveFretGuitar)) continue;
+                if (!preset.SupportedStyles.Contains(VisualStyle.FiveFretGuitar) ||
+                    (preset.EffectsOnly && component != GuitarComponent.Effects)) continue;
                 dialog.AddListButton(preset.Name, () => Select(preset.Id), closeOnClick: false);
             }
 

@@ -1823,10 +1823,10 @@ namespace YARG.Settings.Metadata
         }
 
         protected BaseSettingVisual CreateField(Transform container, NavigationGroup navGroup, string presetName, string name,
-            ISettingType settingType, bool hasDescription)
+            ISettingType settingType, bool hasDescription, string displayName = null)
         {
             var visual = SpawnSettingVisual(settingType, container);
-            visual.AssignPresetSetting($"{presetName}.{name}", hasDescription, settingType);
+            visual.AssignPresetSetting($"{presetName}.{name}", hasDescription, settingType, displayName);
             visual.AssignIndex(_fieldIndex);
             navGroup.AddNavigatable(visual.gameObject);
             AddRowLabelHighlight(visual.GetComponent<NavigatableBehaviour>(), visual.SettingLabel);

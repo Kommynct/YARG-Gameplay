@@ -53,7 +53,9 @@ namespace YARG.Themes
             RefreshGuitarTemplates();
             var key = (preset.Id, starPower);
             if (_guitarModels.TryGetValue(key, out var models)) return models;
-            var theme = CustomContentManager.ThemePresets.GetGuitarTheme(preset);
+            var presets = CustomContentManager.ThemePresets;
+            var part = presets.GetComponentPreset(preset, starPower ? "starPowerNotes" : "notes");
+            var theme = presets.GetGuitarTheme(part);
             var container = GetThemeContainer(theme.BasePreset, style);
             models = container.GetThemeComponent().GetNoteModelsForVisualStyle(style, starPower);
             foreach (var (type, model) in _defaultTheme.GetThemeComponent().GetNoteModelsForVisualStyle(style, starPower))
@@ -98,7 +100,10 @@ namespace YARG.Themes
             RefreshGuitarTemplates();
             var key = (fret.Id, effects.Id, (GameObject) null);
             if (_guitarPrefabs.TryGetValue(key, out var cached)) return cached;
-            var theme = CustomContentManager.ThemePresets.GetGuitarTheme(fret);
+            var presets = CustomContentManager.ThemePresets;
+            var fretPart = presets.GetComponentPreset(fret, "strikeline");
+            var hitPart = presets.GetComponentPreset(effects, "hitEffect");
+            var theme = presets.GetGuitarTheme(fretPart);
             var prefab = GetThemeContainer(theme.BasePreset, VisualStyle.FiveFretGuitar)
                 .GetThemeComponent().GetModelForVisualStyle(VisualStyle.FiveFretGuitar, FRET_PREFAB_NAME)
                 ?? _defaultTheme.GetThemeComponent().GetModelForVisualStyle(VisualStyle.FiveFretGuitar, FRET_PREFAB_NAME);
@@ -113,7 +118,14 @@ namespace YARG.Themes
                 if (effectPrefab != null && effectPrefab != prefab && effectPrefab.TryGetComponent<ThemeFret>(out var source))
                     bind.ThemeBind.UseEffectsFrom(source);
             }
-            _guitarVisuals.OverrideFrets(bind, fret, effects);
+            if (hitPart.Id != effects.Id && (hitPart.AssetBundleThemePath != null || hitPart.CustomBundlePath != null))
+            {
+                var hitPrefab = GetThemeContainer(hitPart, VisualStyle.FiveFretGuitar)
+                    .GetThemeComponent().GetModelForVisualStyle(VisualStyle.FiveFretGuitar, FRET_PREFAB_NAME);
+                if (hitPrefab != null && hitPrefab.TryGetComponent<ThemeFret>(out var source))
+                    bind.ThemeBind.UseEffectsFrom(source, hitOnly: true);
+            }
+            _guitarVisuals.OverrideFrets(bind, fretPart, hitPart, presets.GetComponentPreset(effects, "activationEffect"));
             cached.SetActive(false);
             _guitarPrefabs.Add(key, cached);
             return cached;

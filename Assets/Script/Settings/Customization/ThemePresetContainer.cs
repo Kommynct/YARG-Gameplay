@@ -8,6 +8,7 @@ using UnityEngine;
 using YARG.Core.Game;
 using YARG.Core.Logging;
 using YARG.Menu.Persistent;
+using YARG.Settings.Metadata;
 using YARG.Themes;
 
 namespace YARG.Settings.Customization
@@ -52,6 +53,104 @@ namespace YARG.Settings.Customization
 
             chain.Reverse();
             return new GuitarThemeDefinitionForUse(basePreset ?? ThemePreset.Default, chain);
+        }
+
+        internal Guid GetComponentOverride(ThemePreset preset, string component)
+        {
+            if (_folders.TryGetValue(preset.Id, out var folder) &&
+                folder.Manifest["components"] is JObject components &&
+                components[component]?.Type == JTokenType.String &&
+                Guid.TryParse((string) components[component], out var id))
+            {
+                return id;
+            }
+            return Guid.Empty;
+        }
+
+        internal ThemePreset GetComponentPreset(ThemePreset preset, string component)
+        {
+            var visited = new HashSet<Guid>();
+            var current = preset;
+            while (visited.Count < 16 && visited.Add(current.Id))
+            {
+                var source = GetComponentSource(current, component);
+                if (source == null) return current;
+                current = source;
+            }
+            return preset;
+        }
+
+        private ThemePreset GetComponentSource(ThemePreset preset, string component)
+        {
+            var chain = GetGuitarTheme(preset).Chain;
+            for (int i = chain.Count - 1; i >= 0; i--)
+            {
+                if (chain[i].Manifest["components"] is not JObject components ||
+                    !components.TryGetValue(component, out var value))
+                {
+                    continue;
+                }
+                if (value.Type == JTokenType.Null) return null;
+                if (value.Type != JTokenType.String || !Guid.TryParse((string) value, out var id)) continue;
+                var source = GetPresetById(id);
+                if (source != null && SupportsComponent(source, component)) return source;
+            }
+            return null;
+        }
+
+        internal bool SupportsComponent(ThemePreset preset, string component)
+        {
+            if (!preset.SupportedStyles.Contains(VisualStyle.FiveFretGuitar)) return false;
+            if (!preset.EffectsOnly) return true;
+            return (component is "hitEffect" or "activationEffect") &&
+                _folders.TryGetValue(preset.Id, out var folder) && folder.Manifest[component] is JObject;
+        }
+
+        internal bool CanEditComponents(ThemePreset preset) =>
+            !preset.DefaultPreset && !preset.EffectsOnly && _folders.ContainsKey(preset.Id);
+
+        internal bool CanSelectComponent(ThemePreset preset, ThemePreset source, string component)
+        {
+            var visited = new HashSet<Guid> { preset.Id };
+            _folders.TryGetValue(preset.Id, out var edited);
+            while (source != null && SupportsComponent(source, component))
+            {
+                if (visited.Count >= 16 || !visited.Add(source.Id) ||
+                    (edited != null && GetGuitarTheme(source).Chain.Contains(edited))) return false;
+                source = GetComponentSource(source, component);
+            }
+            return source == null;
+        }
+
+        internal void SetComponentOverride(ThemePreset preset, string component, Guid id)
+        {
+            if (!CanEditComponents(preset)) return;
+            if (id != Guid.Empty &&
+                (GetPresetById(id) is not { } source || !CanSelectComponent(preset, source, component)))
+            {
+                return;
+            }
+
+            var folder = _folders[preset.Id];
+            var manifest = (JObject) folder.Manifest.DeepClone();
+            var components = manifest["components"] as JObject ?? new JObject();
+            if (id == Guid.Empty) components.Remove(component);
+            else components[component] = id.ToString("D");
+            if (components.HasValues) manifest["components"] = components;
+            else manifest.Remove("components");
+
+            try
+            {
+                var path = GuitarThemeFiles.LocalFile(folder.Folder, GuitarThemeFiles.Manifest);
+                PresetsTab.IgnorePathUpdate(path);
+                File.WriteAllText(path, manifest.ToString());
+                RefreshFolders();
+            }
+            catch (Exception error) when (GuitarThemeFiles.IsDataError(error))
+            {
+                GuitarThemeFiles.LogError(folder.Folder, error);
+                DialogManager.Instance.ShowMessage("Could not save guitar theme", error.Message);
+            }
         }
 
         internal sealed class GuitarThemeDefinitionForUse
@@ -159,7 +258,8 @@ namespace YARG.Settings.Customization
                 Id = id,
                 Type = PresetTypeStringName,
                 Path = folder,
-                SupportedStyles = { VisualStyle.FiveFretGuitar }
+                SupportedStyles = { VisualStyle.FiveFretGuitar },
+                EffectsOnly = manifest["effectsOnly"]?.Type == JTokenType.Boolean && (bool) manifest["effectsOnly"]
             };
 
             _folders.Add(id, new GuitarThemeDefinition(folder, manifest));
