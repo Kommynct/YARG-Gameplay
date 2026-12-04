@@ -109,7 +109,7 @@ def png(path, style):
     # A grayscale albedo map keeps the lane hue under the color profile's control.
     size = 64
     pixels = bytearray()
-    ribbon = style != "gem"
+    ribbon = style in ("tail", "open-tail")
     for y in range(size):
         pixels.append(0)
         for x in range(size):
@@ -123,6 +123,10 @@ def png(path, style):
                     opacity = max(0, 1 - v ** 6)
                 gray = round(255 * shade)
                 pixels.extend((gray, gray, gray, round(255 * opacity)))
+                continue
+            if style == "open-bar":
+                shade = 0.40 + 0.38 * exp(-((v + 0.35) / 0.42) ** 2)
+                pixels.append(round(255 * shade))
                 continue
             radius = min(hypot(u, v), 1)
             glint = exp(-((u + 0.42) ** 2 / 0.035 + (v - 0.28) ** 2 / 0.40))
@@ -173,12 +177,12 @@ def gem(name, note_type, power, folder):
         step(0.071, 0.058, "tapStrip")
     else:
         step(0.112 if not power else 0.102, 0.065, "fret")
-        step(0.070, 0.083, "fret")
-    step(0.062, 0.077 if tap else 0.085, "outline")
+        step(0.085 if hopo else 0.070, 0.083, "fret")
+    step(0.077 if hopo else 0.062, 0.077 if tap else 0.085, "outline")
     crown = "glow" if hopo else "highlight"
-    step(0.057 if hopo else 0.050, 0.099 if hopo else 0.093, crown)
-    height = 0.105 if hopo else 0.097
-    step(0.043 if hopo else 0.037, height, crown)
+    step(0.071 if hopo else 0.050, 0.103 if hopo else 0.093, crown)
+    height = 0.110 if hopo else 0.097
+    step(0.054 if hopo else 0.037, height, crown)
     model.cap(edge, crown, height)
     model.write(folder)
 
@@ -215,7 +219,8 @@ def main():
           (0.113, 0.013, "hot"), (0.089, 0.008, "color"), (0.081, 0, "shadow")], rings, False)
 
     def note(model):
-        return dict(model=model + ".obj", texture="gem-shine.png", metallic=0.04,
+        texture = "open-bar.png" if model.startswith("open") else "gem-shine.png"
+        return dict(model=model + ".obj", texture=texture, metallic=0.04,
                     smoothness=0.58, emission=0.10)
 
     names = ("normal", "hopo", "tap", "open", "openHopo")
@@ -224,7 +229,7 @@ def main():
         starPowerNotes={kind: note(kind + "-sp") for kind in names},
         strikeline=dict(model="fret.obj", pressedModel="fret-pressed.obj", pressDepth=0.012,
                         metallic=0.04, smoothness=0.48),
-        sustain=dict(width=0.083, height=0.007, crown=0.010, texture="tail-shine.png", endCap="cap.obj",
+        sustain=dict(width=0.125, height=0.007, crown=0.012, texture="tail-shine.png", endCap="cap.obj",
                      endCapScale=1.0, flat=False),
         openSustain=dict(width=0.80, height=0.004, texture="open-tail-shine.png", flat=False),
         activationEffect=dict(ring, model="activation.obj", duration=0.34, expand=2.4, particles=6))
@@ -239,18 +244,19 @@ def main():
     for pressed in (False, True):
         receptor(pressed, guitar)
     solid("cap", lambda radius: circle(radius, 12),
-          [(0.038, 0.001, "color"), (0.041, 0.004, "color"),
-           (0.032, 0.008, "color")], guitar)
+          [(0.051, 0.001, "color"), (0.060, 0.004, "color"),
+           (0.042, 0.008, "color")], guitar)
     (guitar / "activation.obj").write_bytes((rings / "ring.obj").read_bytes())
     png(guitar / "gem-shine.png", "gem")
     png(guitar / "tail-shine.png", "tail")
     png(guitar / "open-tail-shine.png", "open-tail")
+    png(guitar / "open-bar.png", "open-bar")
 
     manifest("classic-accessible", "Classic Five-Fret High Contrast",
              "954e5414-6c16-4bd4-9c7a-7f1268eafe73", extends=CLASSIC,
              notes={"normal": {"scale": [1.07, 1.05, 1.02]}, "hopo": {"emission": 0.38},
                     "tap": {"scale": [0.89, 1, 1.03]}, "openHopo": {"emission": 0.38}},
-             sustain={"width": 0.114}, hitEffect={"disabled": True}, activationEffect={"disabled": True})
+             sustain={"width": 0.164}, hitEffect={"disabled": True}, activationEffect={"disabled": True})
 
 
 if __name__ == "__main__":
