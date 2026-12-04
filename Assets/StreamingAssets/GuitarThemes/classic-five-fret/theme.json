@@ -27,14 +27,14 @@
     },
     "open": {
       "model": "open.obj",
-      "texture": "gem-shine.png",
+      "texture": "open-bar.png",
       "metallic": 0.04,
       "smoothness": 0.58,
       "emission": 0.1
     },
     "openHopo": {
       "model": "openHopo.obj",
-      "texture": "gem-shine.png",
+      "texture": "open-bar.png",
       "metallic": 0.04,
       "smoothness": 0.58,
       "emission": 0.1
@@ -64,14 +64,14 @@
     },
     "open": {
       "model": "open-sp.obj",
-      "texture": "gem-shine.png",
+      "texture": "open-bar.png",
       "metallic": 0.04,
       "smoothness": 0.58,
       "emission": 0.1
     },
     "openHopo": {
       "model": "openHopo-sp.obj",
-      "texture": "gem-shine.png",
+      "texture": "open-bar.png",
       "metallic": 0.04,
       "smoothness": 0.58,
       "emission": 0.1
@@ -85,9 +85,9 @@
     "smoothness": 0.48
   },
   "sustain": {
-    "width": 0.083,
+    "width": 0.125,
     "height": 0.007,
-    "crown": 0.01,
+    "crown": 0.012,
     "texture": "tail-shine.png",
     "endCap": "cap.obj",
     "endCapScale": 1.0,
