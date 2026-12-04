@@ -1,0 +1,31 @@
+{
+  "version": 1,
+  "id": "4a686721-4fa5-4cd5-8b80-89a3c12277fa",
+  "name": "Ring Flames",
+  "hitEffect": {
+    "model": "ring.obj",
+    "scale": [
+      1,
+      1,
+      1
+    ],
+    "offset": [
+      0,
+      0.026,
+      0
+    ],
+    "rotation": [
+      0,
+      0,
+      0
+    ],
+    "duration": 0.23,
+    "expand": 2.1,
+    "rise": 0.015,
+    "particles": 0,
+    "metallic": 0.0,
+    "smoothness": 0.32,
+    "emission": 1.8,
+    "disabled": false
+  }
+}

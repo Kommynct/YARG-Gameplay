@@ -31,6 +31,9 @@ namespace YARG.Gameplay.Visuals
         [SerializeField]
         private SustainLine _wildcardSustainLine;
 
+        internal SustainLine NormalSustain => _normalSustainLine;
+        internal SustainLine OpenSustain => _openSustainLine;
+
         private SustainLine _sustainLine;
 
         // Make sure the remove it later if it has a sustain
@@ -227,6 +230,7 @@ namespace YARG.Gameplay.Visuals
             if (NoteRef.WasMissed)
             {
                 color = colors.Miss;
+                if (NoteGroup.UsesFolderModel) colorNoStarPower = color;
             }
 
             // Set the note color if not hidden

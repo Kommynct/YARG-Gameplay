@@ -25,7 +25,7 @@ namespace YARG.Menu.Settings
             _dropdown.options.Clear();
             foreach (var type in presetTypes)
             {
-                var name = Localize.Key("Settings.PresetType", type.GetType().Name);
+                var name = type is ThemePresetContainer ? "Guitar Themes" : Localize.Key("Settings.PresetType", type.GetType().Name);
                 _dropdown.options.Add(new(name));
             }
 
