@@ -18,6 +18,99 @@ namespace YARG.Themes
 
         private readonly Dictionary<ThemePreset, ThemeContainer> _themeContainers = new();
         private ThemeContainer _defaultTheme;
+        private readonly GuitarThemeAssets _guitarAssets = new();
+        private GuitarThemeVisuals _guitarVisuals;
+        private int _guitarRevision = -1;
+        private readonly Dictionary<(System.Guid Theme, bool StarPower), Dictionary<ThemeNoteType, GameObject>>
+            _guitarModels = new();
+        private readonly Dictionary<(System.Guid Theme, System.Guid Component, GameObject Source), GameObject>
+            _guitarPrefabs = new();
+        private Transform _guitarTemplates;
+
+        private void RefreshGuitarTemplates()
+        {
+            int revision = CustomContentManager.ThemePresets.Revision;
+            if (_guitarRevision == revision) return;
+
+            if (_guitarTemplates != null) Destroy(_guitarTemplates.gameObject);
+            _guitarPrefabs.Clear();
+            _guitarModels.Clear();
+            var root = new GameObject("Guitar theme templates");
+            root.SetActive(false);
+            _guitarTemplates = root.transform;
+            _guitarTemplates.SetParent(transform, false);
+            _guitarVisuals = new GuitarThemeVisuals(_guitarTemplates, _guitarAssets);
+            _guitarRevision = revision;
+        }
+
+        internal Dictionary<ThemeNoteType, GameObject> GetNoteModels(ThemePreset preset, VisualStyle style, bool starPower)
+        {
+            if (style != VisualStyle.FiveFretGuitar)
+            {
+                return GetThemeContainer(preset, style).GetThemeComponent().GetNoteModelsForVisualStyle(style, starPower);
+            }
+
+            RefreshGuitarTemplates();
+            var key = (preset.Id, starPower);
+            if (_guitarModels.TryGetValue(key, out var models)) return models;
+            var theme = CustomContentManager.ThemePresets.GetGuitarTheme(preset);
+            var container = GetThemeContainer(theme.BasePreset, style);
+            models = container.GetThemeComponent().GetNoteModelsForVisualStyle(style, starPower);
+            foreach (var (type, model) in _defaultTheme.GetThemeComponent().GetNoteModelsForVisualStyle(style, starPower))
+            {
+                models.TryAdd(type, model);
+            }
+            if (theme.Chain.Count > 0)
+            {
+                var regular = starPower ? GetNoteModels(preset, style, false) : null;
+                _guitarVisuals.OverrideNotes(models, starPower, theme, regular);
+            }
+            _guitarModels.Add(key, models);
+            return models;
+        }
+
+        private GameObject CreateGuitarNotePrefab(ThemePreset notes, ThemePreset sustain, GameObject prefab)
+        {
+            RefreshGuitarTemplates();
+            var key = (notes.Id, sustain.Id, prefab);
+            if (_guitarPrefabs.TryGetValue(key, out var cached)) return cached;
+            cached = Instantiate(prefab, _guitarTemplates);
+            cached.GetComponent<IThemeNoteCreator>().SetThemeModels(
+                GetNoteModels(notes, VisualStyle.FiveFretGuitar, false),
+                GetNoteModels(notes, VisualStyle.FiveFretGuitar, true));
+            if (cached.TryGetComponent<FiveFretGuitarNoteElement>(out var element))
+            {
+                _guitarVisuals.OverrideSustains(element, sustain);
+            }
+            cached.SetActive(false);
+            _guitarPrefabs.Add(key, cached);
+            return cached;
+        }
+
+        internal SustainLine CreateGuitarPreviewSustain(Transform parent, ThemePreset preset, bool open)
+        {
+            RefreshGuitarTemplates();
+            return _guitarVisuals.CreatePreviewSustain(parent, preset, open);
+        }
+
+        private GameObject CreateGuitarFretPrefab(ThemePreset fret, ThemePreset effects)
+        {
+            RefreshGuitarTemplates();
+            var key = (fret.Id, effects.Id, (GameObject) null);
+            if (_guitarPrefabs.TryGetValue(key, out var cached)) return cached;
+            var theme = CustomContentManager.ThemePresets.GetGuitarTheme(fret);
+            var prefab = GetThemeContainer(theme.BasePreset, VisualStyle.FiveFretGuitar)
+                .GetThemeComponent().GetModelForVisualStyle(VisualStyle.FiveFretGuitar, FRET_PREFAB_NAME)
+                ?? _defaultTheme.GetThemeComponent().GetModelForVisualStyle(VisualStyle.FiveFretGuitar, FRET_PREFAB_NAME);
+
+            cached = Instantiate(prefab, _guitarTemplates);
+            var bind = cached.AddComponent<Fret>();
+            bind.ThemeBind = cached.GetComponent<ThemeFret>();
+            _guitarVisuals.OverrideFrets(bind, fret, effects);
+            cached.SetActive(false);
+            _guitarPrefabs.Add(key, cached);
+            return cached;
+        }
 
         private void Start()
         {
@@ -33,7 +126,7 @@ namespace YARG.Themes
             {
                 foreach (var preset in customContainer.CustomPresets)
                 {
-                    if (!_themeContainers.ContainsKey(preset))
+                    if (preset.CustomBundlePath != null && !_themeContainers.ContainsKey(preset))
                     {
                         var container = preset.CreateThemeContainer();
                         if (container != null)
@@ -47,8 +140,18 @@ namespace YARG.Themes
             _defaultTheme = _themeContainers[ThemePreset.Default];
         }
 
-        public GameObject CreateNotePrefabFromTheme(ThemePreset preset, VisualStyle style, GameObject noModelPrefab)
+        protected override void SingletonDestroy()
         {
+            _guitarAssets.Dispose();
+            foreach (var container in _themeContainers.Values) container.Dispose();
+        }
+
+        public GameObject CreateNotePrefabFromTheme(ThemePreset preset, VisualStyle style, GameObject noModelPrefab,
+            ThemePreset sustain = null)
+        {
+            if (style == VisualStyle.FiveFretGuitar)
+                return CreateGuitarNotePrefab(preset, sustain ?? preset, noModelPrefab);
+
             // Get the theme container
             var container = GetThemeContainer(preset, style);
             if (container is null)
@@ -110,8 +213,11 @@ namespace YARG.Themes
         }
 
         public GameObject CreateFretPrefabFromTheme(ThemePreset preset, VisualStyle style,
-            string name = FRET_PREFAB_NAME)
+            string name = FRET_PREFAB_NAME, ThemePreset effects = null)
         {
+            if (style == VisualStyle.FiveFretGuitar && name == FRET_PREFAB_NAME)
+                return CreateGuitarFretPrefab(preset, effects ?? preset);
+
             return CreatePrefabFromTheme<ThemeFret, Fret>(preset, style, name);
         }
 
@@ -176,7 +282,7 @@ namespace YARG.Themes
             if (container is null)
             {
                 YargLogger.LogFormatWarning("Could not find theme with ID `{0}`!", preset.Id);
-                return null;
+                return _defaultTheme;
             }
 
             return container;

@@ -19,5 +19,6 @@ namespace YARG.Settings.Preview
         // When true, the note renders with the Miss color instead of its
         // normal color. Used by the miss-note spotlight.
         public bool ForceMiss;
+        public float SustainLength;
     }
 }

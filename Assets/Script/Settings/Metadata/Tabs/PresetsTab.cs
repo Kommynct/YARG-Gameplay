@@ -13,6 +13,7 @@ using YARG.Menu;
 using YARG.Menu.Navigation;
 using YARG.Menu.Settings;
 using YARG.Settings.Customization;
+using YARG.Themes;
 using Object = UnityEngine.Object;
 
 namespace YARG.Settings.Metadata
@@ -52,6 +53,11 @@ namespace YARG.Settings.Metadata
                 CustomContentManager.RockMeterPresets,
                 null,
                 true),
+
+            new PresetSubTab<ThemePreset>(
+                CustomContentManager.ThemePresets,
+                new TrackPreviewBuilder { UseSelectedGuitarTheme = true },
+                false),
 
             new CareerPresetSubTab(
                 CustomContentManager.Careers,
@@ -114,6 +120,7 @@ namespace YARG.Settings.Metadata
         public override void OnTabEnter()
         {
             _ignoredPathUpdates.Clear();
+            CustomContentManager.ThemePresets.RefreshFolders();
 
             _watcher = new FileSystemWatcher(CustomContentManager.CustomizationDirectory, "*.json")
             {
@@ -309,7 +316,7 @@ namespace YARG.Settings.Metadata
                 return defaultPreset;
             }
 
-            return lastPreset;
+            return customContent.GetBasePresetById(lastPreset.Id) ?? defaultPreset;
         }
 
         public static T GetLastSelectedPreset<T>(CustomContent<T> customContent) where T : BasePreset

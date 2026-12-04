@@ -56,7 +56,7 @@ namespace YARG.Gameplay.Visuals
          */
         #nullable enable
         public void Initialize(Dictionary<int, int> highwayOrdering, int laneCount, GameObject? kickFretPrefab,
-            IFretColorProvider fretColorProvider, ThemePreset themePreset, VisualStyle style, bool dualHalfFrets = false)
+            IFretColorProvider fretColorProvider, ThemePreset themePreset, VisualStyle style, bool dualHalfFrets = false, ThemePreset? effects = null)
         {
             var derivedDictionary = new Dictionary<int, HighwayOrderingInfo>();
 
@@ -65,22 +65,29 @@ namespace YARG.Gameplay.Visuals
                 derivedDictionary.Add(noteType, new(position, noteType));
             }
 
-            Initialize(derivedDictionary, laneCount, kickFretPrefab, fretColorProvider, themePreset, style, dualHalfFrets);
-        }
-
-        public void Initialize(Dictionary<int, HighwayOrderingInfo> highwayOrdering, int laneCount,
-            GameObject? kickFretPrefab, IFretColorProvider fretColorProvider, ThemePreset themePreset, VisualStyle style)
-        {
-            Initialize(highwayOrdering, laneCount, kickFretPrefab, fretColorProvider, themePreset, style, false);
+            Initialize(derivedDictionary, laneCount, kickFretPrefab, fretColorProvider, themePreset, style, dualHalfFrets, effects);
         }
 
         // Overload with dual-half fret support (for 6-fret guitar)
         public void Initialize(Dictionary<int, HighwayOrderingInfo> highwayOrdering, int laneCount,
             GameObject? kickFretPrefab, IFretColorProvider fretColorProvider, ThemePreset themePreset, VisualStyle style,
-            bool dualHalfFrets)
+            bool dualHalfFrets = false, ThemePreset? effects = null)
         {
-            var fretPrefab = ThemeManager.Instance.CreateFretPrefabFromTheme(themePreset, style);
+            var fretPrefab = ThemeManager.Instance.CreateFretPrefabFromTheme(themePreset, style, effects: effects);
 
+            foreach (var (fret, _, _) in _colorBindings)
+            {
+                fret.gameObject.SetActive(false);
+                Destroy(fret.gameObject);
+            }
+            foreach (var kick in _kickFrets)
+            {
+                kick.gameObject.SetActive(false);
+                Destroy(kick.gameObject);
+            }
+            _usedFretIndexes.Clear();
+            _activeFrets.Clear();
+            _pulsingFrets.Clear();
             _frets.Clear();
             _colorBindings.Clear();
             foreach (var (noteType, highwayOrderingInfo) in highwayOrdering)
@@ -270,6 +277,14 @@ namespace YARG.Gameplay.Visuals
         public void SetSustained(int index, bool sustained)
         {
             _frets[index].SetSustained(sustained);
+        }
+
+        public void PlayThemeActivation()
+        {
+            foreach (var (fret, _, _) in _colorBindings)
+            {
+                fret.PlayThemeActivation();
+            }
         }
 
         public void PlayHitAnimation(int index)

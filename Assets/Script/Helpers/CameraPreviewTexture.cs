@@ -1,4 +1,4 @@
-using System.Collections.Generic;
+﻿using System.Collections.Generic;
 using UnityEngine;
 
 namespace YARG.Helpers
@@ -17,6 +17,14 @@ namespace YARG.Helpers
         private void OnDestroy()
         {
             _previews.Remove(this);
+        }
+
+        internal void Bind()
+        {
+            if (PreviewTexture == null)
+                SetAllPreviews();
+            else
+                UpdateRenderTexture();
         }
 
         private void UpdateRenderTexture()

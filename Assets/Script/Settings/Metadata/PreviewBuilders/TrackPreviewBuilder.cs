@@ -23,6 +23,7 @@ namespace YARG.Settings.Metadata
         public TrackPreviewUI UI { get; private set; }
 
         public GameMode? StartingGameMode { get; set; }
+        public bool UseSelectedGuitarTheme { get; set; }
 
         private readonly bool _forceShowHitWindow;
 
@@ -167,6 +168,7 @@ namespace YARG.Settings.Metadata
             var trackPreview = trackObj.GetComponentInChildren<FakeTrackPlayer>();
             _currentTrackPreview = trackPreview;
 
+            trackPreview.UseSelectedGuitarTheme = UseSelectedGuitarTheme;
             trackPreview.ForceShowHitWindow = _forceShowHitWindow;
             trackPreview.ForceGroove = _forceGroove;
             trackPreview.ForceStarPower = ForceStarPower;

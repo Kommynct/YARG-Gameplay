@@ -6,6 +6,8 @@ using YARG.Localization;
 using YARG.Menu.Data;
 using YARG.Menu.Persistent;
 using YARG.Settings.Metadata;
+using YARG.Settings.Customization;
+using YARG.Themes;
 
 namespace YARG.Menu.Settings
 {
@@ -55,8 +57,8 @@ namespace YARG.Menu.Settings
             var preset = _tab.SelectedPreset;
 
             var copy = preset.CopyWithNewName($"Copy of {preset.Name}");
-            _tab.SelectedContent.CopyPreset(preset, copy);
-            _tab.SelectedPreset = copy;
+            var created = _tab.SelectedContent.CopyPreset(preset, copy);
+            if (created != null) _tab.SelectedPreset = created;
 
             SettingsMenu.Instance.Refresh();
         }
@@ -90,7 +92,7 @@ namespace YARG.Menu.Settings
 
         public void ImportPreset()
         {
-            FileExplorerHelper.OpenChooseFile(null, "preset", path =>
+            FileExplorerHelper.OpenChooseFile(null, _tab.SelectedContent is ThemePresetContainer ? "zip" : "preset", path =>
             {
                 var preset = _tab.SelectedContent.ImportPreset(path);
                 if (preset is null) return;
@@ -105,10 +107,11 @@ namespace YARG.Menu.Settings
         {
             var preset = _tab.SelectedPreset;
 
-            if (preset.DefaultPreset) return;
+            bool guitarTheme = preset is ThemePreset;
+            if (preset.DefaultPreset && !guitarTheme) return;
 
             // Ask the user for an ending location
-            FileExplorerHelper.OpenSaveFile(null, preset.Name, "preset", path => {
+            FileExplorerHelper.OpenSaveFile(null, preset.Name, guitarTheme ? "zip" : "preset", path => {
                 // Delete the file if it already exists
                 if (File.Exists(path)) File.Delete(path);
 

@@ -1,7 +1,10 @@
-﻿using System.Collections.Generic;
+﻿using System;
+using System.Collections.Generic;
 using YARG.Core;
 using YARG.Core.Game;
 using YARG.Settings;
+using YARG.Settings.Customization;
+using YARG.Themes;
 using YARG.Venue.Characters;
 
 namespace YARG.Player
@@ -15,6 +18,53 @@ namespace YARG.Player
     {
         private const string FILE_SLUG = "file";
         private const string ADDRESSABLE_SLUG = "addressable";
+
+        public enum GuitarComponent
+        {
+            Theme,
+            Notes,
+            Sustains,
+            Strikeline,
+            Effects
+        }
+
+        public static bool HasGuitarThemes(Instrument instrument) =>
+            instrument is Instrument.FiveFretGuitar or Instrument.FiveFretBass or
+                Instrument.FiveFretRhythm or Instrument.FiveFretCoopGuitar;
+
+        public static Guid GetGuitarThemeId(YargProfile profile, Instrument instrument, GuitarComponent component)
+        {
+            if (profile.GuitarThemeSelections != null &&
+                profile.GuitarThemeSelections.TryGetValue($"{instrument}/{component}", out Guid selected))
+            {
+                return selected;
+            }
+            return Guid.Empty;
+        }
+
+        public static ThemePreset GetGuitarTheme(YargProfile profile, Instrument instrument, GuitarComponent component)
+        {
+            var themes = CustomContentManager.ThemePresets;
+            return themes.GetPresetById(GetGuitarThemeId(profile, instrument, component))
+                ?? themes.GetPresetById(GetGuitarThemeId(profile, instrument, GuitarComponent.Theme))
+                ?? themes.GetPresetById(profile.ThemePreset)
+                ?? ThemePreset.Default;
+        }
+
+        public static void SetGuitarTheme(YargProfile profile, Instrument instrument, GuitarComponent component, Guid id)
+        {
+            string key = $"{instrument}/{component}";
+            if (id == Guid.Empty)
+            {
+                profile.GuitarThemeSelections?.Remove(key);
+                if (profile.GuitarThemeSelections is { Count: 0 }) profile.GuitarThemeSelections = null;
+            }
+            else
+            {
+                profile.GuitarThemeSelections ??= new Dictionary<string, Guid>();
+                profile.GuitarThemeSelections[key] = id;
+            }
+        }
 
         /// <summary>
         /// Whether the assign popups offer per-player targets in addition to the global one.
