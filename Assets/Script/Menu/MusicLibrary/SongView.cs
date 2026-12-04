@@ -109,6 +109,8 @@ namespace YARG.Menu.MusicLibrary
         private Button _remoteStatusButton;
         private LayoutElement _buttonHelpLayout;
         private float _buttonHelpWidth;
+        private TextOverflowModes _buttonHelpOverflow;
+        private CanvasGroup _remoteStarsVisibility;
         private LayoutElement _remoteTitleLayout;
         private LayoutElement _remoteMetadataLayout;
         private LayoutElement _scoreLayout;
@@ -196,9 +198,6 @@ namespace YARG.Menu.MusicLibrary
             _fullComboView.SetActive(isHeader && scoreInfo is { IsFc: true });
             _headerSongCount.SetActive(isHeader || viewType is PlaylistViewType);
 
-            var remoteView = viewType as RemoteLibraryViewType;
-            bool downloaded = remoteView?.IsDownloaded == true;
-            SetDownloadedTrackLayout(downloaded && remoteView.HasTrackMetadata);
             string scoreText = null;
             if (scoreInfoMode == HighScoreInfoMode.Score)
             {
@@ -209,14 +208,14 @@ namespace YARG.Menu.MusicLibrary
                     _ => null
                 };
             }
-            bool showScore = scoreText != null && (remoteView == null || scoreText.Length != 0);
+            bool showScore = scoreText != null && (remoteTrack || viewType is SongViewType);
             _scoreText.gameObject.SetActive(showScore);
             if (showScore)
             {
                 _scoreText.text = scoreText;
             }
 
-            // Keep downloaded-track actions and scores at their text width.
+            // Keep the action and score columns aligned across remote track rows.
             bool hasHelpText = viewType is ButtonViewType || remoteView != null;
             _buttonHelpText.gameObject.SetActive(hasHelpText);
             if (hasHelpText)
@@ -339,16 +338,16 @@ namespace YARG.Menu.MusicLibrary
             }
         }
 
-        private void SetDownloadedTrackLayout(bool enabled)
+        private void SetRemoteTrackLayout(bool enabled)
         {
             if (_remoteTitleLayout == null)
             {
                 if (!enabled) return;
 
-                // The normal song title has a fixed width. Give downloaded tracks
-                // two flexible columns so the metadata keeps its own space.
+                // Share the remaining width between title and metadata on every remote track.
                 _remoteTitleLayout = AddTrackTextLayout(PrimaryTextLabel.gameObject, 3f);
                 _remoteMetadataLayout = AddTrackTextLayout(_secondaryTextContainer, 2f);
+                _remoteStarsVisibility = _starView.GetComponent<CanvasGroup>() ?? _starView.gameObject.AddComponent<CanvasGroup>();
             }
 
             _remoteTitleLayout.enabled = enabled;

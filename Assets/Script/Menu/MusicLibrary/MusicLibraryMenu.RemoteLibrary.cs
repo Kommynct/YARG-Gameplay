@@ -9,6 +9,7 @@ using UnityEngine;
 using UnityEngine.Networking;
 using YARG.Core.Audio;
 using YARG.Core.Game;
+using YARG.Core.IO;
 using YARG.Core.Logging;
 using YARG.Core.Song;
 using YARG.Helpers;
@@ -32,8 +33,6 @@ namespace YARG.Menu.MusicLibrary
         public ImportJob Job { get; }
         public RemoteTrack Track { get; }
         public string ActionLabel { get; }
-        public bool IsDownloaded => Job?.Stage == ImportStage.Completed;
-        public bool HasTrackMetadata => _secondary.Length > 0;
         public override BackgroundType Background => BackgroundType.Normal;
         public override string StableId { get; }
         public RemoteLibraryViewType(string id, string primary, string secondary, Action action = null,
@@ -728,7 +727,8 @@ namespace YARG.Menu.MusicLibrary
             UpdateRemoteSelectionPreview();
             if (_remoteSource && !_remoteQueueView && !_remoteSearching && !_remotePageFailed && CurrentSelection is RemoteLibraryViewType row && row.StableId == "Remote:more")
                 SearchRemote(true).Forget();
-            if (!_remoteRegistering && _remote.Queue.Recovery.IsCompleted && Time.unscaledTime >= _remoteRegistrationRetryAt)
+            if (!_remoteRegistering && SongContainer.LibraryRevision > 0 && _remote.Queue.Recovery.IsCompleted &&
+                Time.unscaledTime >= _remoteRegistrationRetryAt)
             {
                 _remoteRegistrationRetryAt = Time.unscaledTime + 1f;
                 var waiting = _remote.Queue.PendingRegistration();
@@ -742,16 +742,24 @@ namespace YARG.Menu.MusicLibrary
             _remoteRegistrationRetryAt = Time.unscaledTime + 30f;
             try
             {
-                await SongContainer.RunRefresh(false);
-                var folders = new HashSet<string>(waiting.Select(job => NormalizeSongFolder(job.SongDirectory)), StringComparer.Ordinal);
-                foreach (var song in SongContainer.UnfilteredSongs)
+                // A restart may have already picked up the import during the normal startup scan.
+                // Check the chart timestamp too, since a cached entry may predate a difficulty update.
+                if (waiting.All(job =>
                 {
-                    folders.Remove(NormalizeSongFolder(song.SortBasedLocation));
-                    if (folders.Count == 0) break;
+                    var song = FindRemoteSong(job.SongDirectory);
+                    return song != null &&
+                        AbridgedFileInfo.Validate(Path.Combine(job.SongDirectory, "notes.chart"), song.GetLastWriteTime());
+                }))
+                {
+                    foreach (var job in waiting) _remote.Queue.MarkRegistered(job.Id);
+                    _remoteRegistrationRetryAt = 0;
+                    return;
                 }
+
+                await SongContainer.RunRefresh(false);
                 foreach (var job in waiting)
                 {
-                    if (!folders.Contains(NormalizeSongFolder(job.SongDirectory)))
+                    if (FindRemoteSong(job.SongDirectory) != null)
                         _remote.Queue.MarkRegistered(job.Id);
                     else
                     {
