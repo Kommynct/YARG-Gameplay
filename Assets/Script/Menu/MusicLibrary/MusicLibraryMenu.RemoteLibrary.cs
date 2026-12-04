@@ -32,6 +32,8 @@ namespace YARG.Menu.MusicLibrary
         public ImportJob Job { get; }
         public RemoteTrack Track { get; }
         public string ActionLabel { get; }
+        public bool IsDownloaded => Job?.Stage == ImportStage.Completed;
+        public bool HasTrackMetadata => _secondary.Length > 0;
         public override BackgroundType Background => BackgroundType.Normal;
         public override string StableId { get; }
         public RemoteLibraryViewType(string id, string primary, string secondary, Action action = null,
@@ -294,7 +296,7 @@ namespace YARG.Menu.MusicLibrary
                 ImportStage.Generation => "Generating chart",
                 ImportStage.Packaging => "Saving song",
                 ImportStage.Registration => "Adding to library",
-                ImportStage.Completed => "Ready · Manage chart",
+                ImportStage.Completed => "Manage chart",
                 ImportStage.Failed => "Failed · View details",
                 ImportStage.Interrupted when job.ResumeOnOpen => "Paused",
                 _ => "Retry",
