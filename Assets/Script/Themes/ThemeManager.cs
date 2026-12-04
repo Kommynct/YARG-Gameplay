@@ -1,4 +1,5 @@
 ﻿using System.Collections.Generic;
+using System.Linq;
 using UnityEngine;
 using YARG.Core.Logging;
 using YARG.Gameplay.Visuals;
@@ -55,21 +56,47 @@ namespace YARG.Themes
             if (_guitarModels.TryGetValue(key, out var models)) return models;
             var presets = CustomContentManager.ThemePresets;
             var part = presets.GetComponentPreset(preset, starPower ? "starPowerNotes" : "notes");
-            var theme = presets.GetGuitarTheme(part);
-            var container = GetThemeContainer(theme.BasePreset, style);
-            models = container.GetThemeComponent().GetNoteModelsForVisualStyle(style, starPower);
-            foreach (var (type, model) in _defaultTheme.GetThemeComponent().GetNoteModelsForVisualStyle(style, starPower))
+            var openPart = presets.GetComponentPreset(preset, "openNotes");
+            var regular = starPower ? GetNoteModels(preset, style, false) : null;
+            bool separateOpenStyle = openPart.Id != part.Id;
+            models = BuildGuitarNoteModels(part, style, starPower, regular, separateOpenStyle ? false : null);
+            if (separateOpenStyle)
             {
-                models.TryAdd(type, model);
-            }
-            if (theme.Chain.Count > 0)
-            {
-                var regular = starPower ? GetNoteModels(preset, style, false) : null;
-                _guitarVisuals.OverrideNotes(models, starPower, theme, regular);
+                foreach (var (type, model) in BuildGuitarNoteModels(openPart, style, starPower, regular, true))
+                {
+                    models.Add(type, model);
+                }
             }
             _guitarModels.Add(key, models);
             return models;
         }
+
+        private Dictionary<ThemeNoteType, GameObject> BuildGuitarNoteModels(ThemePreset preset, VisualStyle style,
+            bool starPower, Dictionary<ThemeNoteType, GameObject> regular, bool? openOnly)
+        {
+            var theme = CustomContentManager.ThemePresets.GetGuitarTheme(preset);
+            var container = GetThemeContainer(theme.BasePreset, style);
+            var models = container.GetThemeComponent().GetNoteModelsForVisualStyle(style, starPower);
+            foreach (var (type, model) in _defaultTheme.GetThemeComponent().GetNoteModelsForVisualStyle(style, starPower))
+            {
+                models.TryAdd(type, model);
+            }
+
+            if (openOnly is bool open)
+            {
+                foreach (var type in models.Keys.ToArray())
+                {
+                    if (IsOpenNote(type) != open) models.Remove(type);
+                }
+            }
+            if (theme.Chain.Count > 0)
+            {
+                _guitarVisuals.OverrideNotes(models, starPower, theme, regular, openOnly);
+            }
+            return models;
+        }
+
+        internal static bool IsOpenNote(ThemeNoteType type) => type is ThemeNoteType.Open or ThemeNoteType.OpenHOPO;
 
         private GameObject CreateGuitarNotePrefab(ThemePreset notes, ThemePreset sustain, GameObject prefab)
         {
