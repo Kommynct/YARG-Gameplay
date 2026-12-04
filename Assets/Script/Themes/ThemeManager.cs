@@ -131,9 +131,9 @@ namespace YARG.Themes
             var fretPart = presets.GetComponentPreset(fret, "strikeline");
             var hitPart = presets.GetComponentPreset(effects, "hitEffect");
             var theme = presets.GetGuitarTheme(fretPart);
+            var stockFret = _defaultTheme.GetThemeComponent().GetModelForVisualStyle(VisualStyle.FiveFretGuitar, FRET_PREFAB_NAME);
             var prefab = GetThemeContainer(theme.BasePreset, VisualStyle.FiveFretGuitar)
-                .GetThemeComponent().GetModelForVisualStyle(VisualStyle.FiveFretGuitar, FRET_PREFAB_NAME)
-                ?? _defaultTheme.GetThemeComponent().GetModelForVisualStyle(VisualStyle.FiveFretGuitar, FRET_PREFAB_NAME);
+                .GetThemeComponent().GetModelForVisualStyle(VisualStyle.FiveFretGuitar, FRET_PREFAB_NAME) ?? stockFret;
 
             cached = Instantiate(prefab, _guitarTemplates);
             var bind = cached.AddComponent<Fret>();
@@ -152,7 +152,7 @@ namespace YARG.Themes
                 if (hitPrefab != null && hitPrefab.TryGetComponent<ThemeFret>(out var source))
                     bind.ThemeBind.UseEffectsFrom(source, hitOnly: true);
             }
-            _guitarVisuals.OverrideFrets(bind, fretPart, hitPart, presets.GetComponentPreset(effects, "activationEffect"));
+            _guitarVisuals.OverrideFrets(bind, fretPart, hitPart, presets.GetComponentPreset(effects, "activationEffect"), stockFret);
             cached.SetActive(false);
             _guitarPrefabs.Add(key, cached);
             return cached;
