@@ -24,13 +24,16 @@ Check(!IntroSilence.IsSilent(quietTone, quietTone.Length, 2));
 Check(!IntroSilence.IsSilent(fade, fade.Length, 2));
 
 // Keep one second before audio and two before the earliest chart event.
-Equal(IntroSilence.GetStartPosition(8, 1, 20, 2, 0, 0), 7);
-Equal(IntroSilence.GetStartPosition(8, 1, 5, 2, 1, 0), 2);
-Equal(IntroSilence.GetStartPosition(8, 1, 5, 2, -1, 0), 4);
-Equal(IntroSilence.GetStartPosition(8, 1, 0, 2, 0, 0), 0);
-Equal(IntroSilence.GetStartPosition(0, 1, 8, 2, 0, 0), 0);
-Equal(IntroSilence.GetStartPosition(8, 1, 20, 2, 0, 0.5), 6.5);
-Console.WriteLine("PCM onset and timeline bounds passed.");
+Equal(IntroSilence.GetStartPosition(8, 1, 18, 0, 0), 7);
+Equal(IntroSilence.GetStartPosition(8, 1, 3, 1, 0), 2);
+Equal(IntroSilence.GetStartPosition(8, 1, 3, -1, 0), 4);
+Equal(IntroSilence.GetStartPosition(8, 1, -2, 0, 0), 0);
+Equal(IntroSilence.GetStartPosition(0, 1, 6, 0, 0), 0);
+Equal(IntroSilence.GetStartPosition(8, 1, 18, 0, 0.5), 6.5);
+Equal(IntroSilence.GetLatestChartStart(7.730, 3, 0, 0, 0.07), 4.730);
+Equal(IntroSilence.GetLatestChartStart(7.730, 3, 0.1, 0.2, 0.07), 4.530);
+Equal(IntroSilence.GetLatestChartStart(7.730, 0.1, 0, 0, 0.2), 7.530);
+Console.WriteLine("PCM onset, exact note lead-in, and timeline bounds passed.");
 
 static void Check(bool result)
 {
@@ -42,7 +45,7 @@ static void Check(bool result)
 
 static void Equal(double actual, double expected)
 {
-    if (actual != expected)
+    if (Math.Abs(actual - expected) > 1e-9)
     {
         throw new InvalidOperationException($"Expected {expected}, got {actual}.");
     }
