@@ -161,21 +161,25 @@ namespace YARG.Gameplay
             var settings = SettingsManager.Settings;
             double speed = _songRunner.SongSpeed;
             double audioLeadIn = settings.IntroAudioLeadIn.Value * speed;
-            // Give the player at least a second to see the highway and get ready,
-            // even if the configurable lead-in was set lower.
-            double minimumLeadIn = System.Math.Max(1, settings.IntroNoteLeadIn.Value) * speed;
-            double playableLeadIn = minimumLeadIn + System.Math.Max(0, _songRunner.VideoCalibration * speed);
+            double noteLeadIn = System.Math.Max(1, settings.IntroNoteLeadIn.Value) * speed;
+            double visualCalibration = _songRunner.VideoCalibration * speed;
+            double latestChartStart = (Chart.GetCodaEvent()?.Time ?? double.PositiveInfinity) -
+                noteLeadIn - System.Math.Max(0, visualCalibration);
             foreach (var player in _players)
             {
+                if (!player.IsActive)
+                {
+                    continue;
+                }
+
                 var window = player.BaseParameters.HitWindow;
-                double engineLeadIn = minimumLeadIn - window.GetFrontEnd(window.MaxWindow);
-                playableLeadIn = System.Math.Max(playableLeadIn,
-                    engineLeadIn + System.Math.Max(0, player.InputCalibration));
+                double playerStart = IntroSilence.GetLatestChartStart(player.FirstPlayableNoteTime,
+                    noteLeadIn, visualCalibration, player.InputCalibration, -window.GetFrontEnd(window.MaxWindow));
+                latestChartStart = System.Math.Min(latestChartStart, playerStart);
             }
 
-            double firstPlayableTime = System.Math.Min(FirstNoteTime, Chart.GetCodaEvent()?.Time ?? double.MaxValue);
             double startPosition = IntroSilence.GetStartPosition(_introAudioOnset, audioLeadIn,
-                firstPlayableTime, playableLeadIn, _songRunner.SongOffset, _songRunner.AudioCalibration * speed);
+                latestChartStart, _songRunner.SongOffset, _songRunner.AudioCalibration * speed);
             if (startPosition > 0)
             {
                 _songRunner.SetInitialAudioPosition(startPosition);
