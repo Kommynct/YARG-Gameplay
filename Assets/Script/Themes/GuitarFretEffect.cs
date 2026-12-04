@@ -7,12 +7,14 @@ namespace YARG.Themes
     internal struct GuitarFretEffect
     {
         private static readonly int BaseColor = Shader.PropertyToID("_Color");
+        private static readonly int ParticleColor = Shader.PropertyToID("_BaseColor");
         private static readonly int EmissionColor = Shader.PropertyToID("_EmissionColor");
 
         public MeshRenderer Renderer;
         public ParticleSystem Particles;
         public bool Override;
         public bool Disabled;
+        public bool IsRingFlame;
         public float Duration;
         public float Expand;
         public float Rise;
@@ -67,16 +69,25 @@ namespace YARG.Themes
 
             Renderer.transform.localScale = _scale * Mathf.Lerp(1f, Expand, t);
             Renderer.transform.localPosition = _position + Vector3.up * (t * Rise);
-            var color = _color * (1f - t);
+            float fade = 1f - t;
+            var color = IsRingFlame ? _color : _color * fade;
             block.Clear();
             for (int i = 0; i < Slots.Length; i++)
             {
                 var tint = Slots[i] switch
                 {
-                    "hot" => Color.Lerp(color, Color.white * (1f - t), 0.44f),
+                    "hot" => Color.Lerp(color, Color.white * (IsRingFlame ? 1f : fade), 0.44f),
                     "shadow" => color * 0.38f,
                     _ => color
                 };
+                if (IsRingFlame)
+                {
+                    float alpha = _color.a * fade;
+                    tint *= 1f + Emission;
+                    tint.a = alpha;
+                    block.SetColor(ParticleColor, tint);
+                    tint *= fade;
+                }
                 block.SetColor(BaseColor, tint);
                 block.SetColor(EmissionColor, tint * Emission);
                 Renderer.SetPropertyBlock(block, i);

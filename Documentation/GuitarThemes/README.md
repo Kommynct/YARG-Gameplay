@@ -4,7 +4,7 @@ Open **Settings → Presets → Guitar Themes** to preview a theme, open the the
 
 Open **Profiles → Theme** to choose a theme for the current five-fret instrument. The **Five-fret theme components…** entry lets you select a guitar, bass, rhythm, or co-op instrument and override its notes, sustains, strikeline, and effects independently. **Use instrument theme** resets an individual component. **Use profile theme** resets the instrument's main choice to the profile's original theme selection.
 
-Copy a theme under **Settings → Presets → Guitar Themes** to edit it. The copy has separate pickers for note style, star power note style, sustain style, fret style, hit effect, and star power activation effect. **Inherit from base theme** resets only the selected component. Pick **Ring Flames** in **Hit effect** to use it with those styles. **Classic Five-Fret High Contrast** uses distinct gem silhouettes, a brighter HOPO crown, wider sustain trails, and subdued effects. Pair it with a color profile that uses a palette you can distinguish. YARG's **Reduce Flashing Lights** setting suppresses bursts from folder themes. The lane, star power, miss, metal, and particle colors come from your color profile.
+Copy a theme under **Settings → Presets → Guitar Themes** to edit it. The copy has separate pickers for note style, open note style, star power note style, sustain style, fret style, hit effect, and star power activation effect. **Inherit from base theme** resets only the selected component. Pick **Ring Flames** in **Hit effect** to use it with those styles. **Classic Five-Fret High Contrast** uses distinct gem silhouettes, a brighter HOPO crown, wider sustain trails, and subdued effects. Pair it with a color profile that uses a palette you can distinguish. YARG's **Reduce Flashing Lights** setting suppresses bursts from folder themes. The lane, star power, miss, metal, and particle colors come from your color profile. Set the **Ring Flames** color under **Settings → Presets → Color Profiles → Guitar (5-Fret) → General**. It defaults to warm orange and applies to hits in every lane.
 
 ## Create a theme
 
@@ -24,7 +24,7 @@ The smallest useful example inherits Classic Five-Fret and changes only the widt
 
 Choose a new GUID for each theme and keep it stable after sharing. A duplicate GUID is rejected. `extends` refers to a theme by GUID, with a maximum of 16 levels. A missing parent falls back to Rectangular. A cycle or a chain that exceeds the limit uses Rectangular. When you omit a property, the nearest inherited value applies. Set a property to JSON `null` to clear an inherited value and use the renderer's fallback. A file name always resolves inside the folder that supplied the property.
 
-A `components` object records the style picks made in the menu. Its keys are `notes`, `starPowerNotes`, `sustains`, `strikeline`, `hitEffect`, and `activationEffect`. Each value is the GUID of an installed theme supplying that component. A missing key inherits the base theme's choice, if any. A theme with `"effectsOnly": true` appears in effect pickers for the effects it defines.
+A `components` object records the style picks made in the menu. Its keys are `notes`, `openNotes`, `starPowerNotes`, `sustains`, `strikeline`, `hitEffect`, and `activationEffect`. Each value is the GUID of an installed theme supplying that component. A missing key inherits the base theme's choice, if any. A theme with `"effectsOnly": true` appears in effect pickers for the effects it defines.
 
 ## Available components
 
@@ -37,7 +37,7 @@ A `components` object records the style picks made in the menu. Its keys are `no
 | `hitEffect` | A burst on a hit, using the fret or open particle color |
 | `activationEffect` | A burst on each active fret when star power starts |
 
-Use `normal`, `hopo`, `tap`, `open`, `openHopo`, and `wildcard` as keys under `notes` or `starPowerNotes`. Each key has its own properties object. Missing star power geometry follows the theme's ordinary model where the base theme has no separate star power model. A dedicated open lane uses single-lane notes with the open note color from your profile.
+Use `normal`, `hopo`, `tap`, `open`, `openHopo`, and `wildcard` as keys under `notes` or `starPowerNotes`. Each key has its own properties object. Missing star power geometry follows the theme's ordinary model where the base theme has no separate star power model. The `components.openNotes` selector picks the source theme for the full-width `open` and `openHopo` models in both note states. If omitted, those models inherit from the base theme. A dedicated open lane uses the single-lane note style with the open note color from your profile.
 
 ### Models and materials
 
@@ -92,6 +92,7 @@ A burst accepts `model`, `texture`, the transforms and material properties liste
 | `emission` | 0–2 | 0.8 |
 | `particles` | 0–32 sparks | 0 |
 | `disabled` | Boolean | false |
+| `ringFlame` | Boolean for `hitEffect`. Uses additive blending and the color profile’s Ring Flames color | false |
 
 ## Examples and compatibility
 

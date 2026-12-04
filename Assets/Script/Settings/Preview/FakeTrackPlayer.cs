@@ -234,6 +234,9 @@ namespace YARG.Settings.Preview
         public bool ForceShowHitWindow { get; set; }
         public bool UseSelectedGuitarTheme { get; set; }
         public bool ShowThemeHits => UseSelectedGuitarTheme && SelectedGameMode == GameMode.FiveFretGuitar;
+
+        internal bool ShowHitEffects => ShowThemeHits ||
+            (SelectedGameMode == GameMode.FiveFretGuitar && _fretArray.HasRingFlames);
         private int _guitarThemeRevision;
         private float _nextThemeCheck;
         private GameObject _previewNotePrefab;

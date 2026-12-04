@@ -10,6 +10,7 @@ namespace YARG.Themes
 {
     internal sealed class GuitarThemeAssets : IDisposable
     {
+        internal const string RingFlameShader = "YargParticlesUnlit";
         private readonly Dictionary<(string Path, long Stamp, long Length), GuitarThemeMesh> _meshes = new();
         private readonly Dictionary<(string Path, long Stamp, long Length), Texture2D> _textures = new();
         private readonly Dictionary<(Shader Shader, Texture2D Texture, string Slot, float Metallic, float Smoothness), Material>
@@ -90,6 +91,19 @@ namespace YARG.Themes
                 material.mainTexture = texture;
             }
 
+            if (shader.name == RingFlameShader)
+            {
+                material.SetFloat("_Surface", 1f);
+                material.SetFloat("_SrcBlend", (float) BlendMode.SrcAlpha);
+                material.SetFloat("_DstBlend", (float) BlendMode.One);
+                material.SetFloat("_SrcBlendAlpha", (float) BlendMode.Zero);
+                material.SetFloat("_DstBlendAlpha", (float) BlendMode.One);
+                material.SetFloat("_ZWrite", 0f);
+                material.SetOverrideTag("RenderType", "Transparent");
+                material.EnableKeyword("_SURFACE_TYPE_TRANSPARENT");
+                material.renderQueue = (int) RenderQueue.Transparent + 25;
+            }
+
             if (material.HasProperty("_Metallic")) material.SetFloat("_Metallic", metallic);
             if (material.HasProperty("_Smoothness")) material.SetFloat("_Smoothness", smoothness);
             if (material.HasProperty("_EmissionColor"))
@@ -112,13 +126,18 @@ namespace YARG.Themes
             model.transform.localPosition = offset;
             model.transform.localRotation = Quaternion.Euler(rotation);
 
+            bool isRingFlame = shader.name == RingFlameShader;
+            if (isRingFlame) asset.EnsureVertexColors();
+
             model.AddComponent<MeshFilter>().sharedMesh = asset.Mesh;
             var renderer = model.AddComponent<MeshRenderer>();
             var materials = new Material[asset.Slots.Length];
             for (int i = 0; i < materials.Length; i++)
             {
                 string slot = asset.Slots[i];
-                materials[i] = Material(shader, slot is "color" or "fret" ? texture : null, slot, metallic, smoothness);
+                materials[i] = isRingFlame
+                    ? Material(shader, texture, "ring flame", 0f, 0f)
+                    : Material(shader, slot is "color" or "fret" ? texture : null, slot, metallic, smoothness);
             }
             renderer.sharedMaterials = materials;
             renderer.shadowCastingMode = ShadowCastingMode.Off;

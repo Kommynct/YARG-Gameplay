@@ -2,6 +2,7 @@
 using System.Collections.Generic;
 using UnityEngine;
 using YARG.Core.Chart;
+using YARG.Helpers.Extensions;
 using YARG.Themes;
 using static YARG.Core.Game.ColorProfile;
 
@@ -23,6 +24,8 @@ namespace YARG.Gameplay.Visuals
     {
         private const float WIDTH_NUMERATOR   = 2f;
         private const float WIDTH_DENOMINATOR = 5f;
+
+        internal bool HasRingFlames { get; private set; }
 
         public bool DontFlipColorsLeftyFlip;
         public bool UseKickFrets;
@@ -74,6 +77,7 @@ namespace YARG.Gameplay.Visuals
             bool dualHalfFrets = false, ThemePreset? effects = null)
         {
             var fretPrefab = ThemeManager.Instance.CreateFretPrefabFromTheme(themePreset, style, effects: effects);
+            HasRingFlames = fretPrefab.GetComponent<Fret>().FolderHitEffect.IsRingFlame;
 
             foreach (var (fret, _, _) in _colorBindings)
             {
@@ -167,6 +171,9 @@ namespace YARG.Gameplay.Visuals
                     );
                 }
 
+                if (HasRingFlames && fretColorProvider is FiveFretGuitarColors guitarColors)
+                    fretComp.RingFlameColor = guitarColors.RingFlameColor.ToUnityColor();
+
                 _frets[noteType] = fretComp;
 
                 // Circular reuses the guitar fret's hit particles for drum hits (no themed
@@ -225,6 +232,9 @@ namespace YARG.Gameplay.Visuals
         {
             foreach (var (fret, primaryColorIndex, secondaryColorIndex) in _colorBindings)
             {
+                if (HasRingFlames && fretColorProvider is FiveFretGuitarColors guitarColors)
+                    fret.RingFlameColor = guitarColors.RingFlameColor.ToUnityColor();
+
                 int colorIndex = colorIndexRemap != null ? colorIndexRemap(primaryColorIndex) : primaryColorIndex;
                 var top = fretColorProvider.GetFretColor(colorIndex);
                 var inner = fretColorProvider.GetFretInnerColor(colorIndex);
