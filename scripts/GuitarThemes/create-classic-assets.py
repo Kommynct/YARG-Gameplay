@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Generate the original Classic Five-Fret meshes and neutral highlight maps."""
 from pathlib import Path
-from math import cos, sin, pi, tau, exp, sqrt
+from math import cos, sin, pi, tau, exp, hypot
 import hashlib
 import json
 import struct
@@ -71,14 +71,22 @@ def circle(radius, points=32):
     return [(radius * cos(tau * i / points), radius * sin(tau * i / points)) for i in range(points)]
 
 
-def star(radius, inward=0.69):
-    return [(radius * (inward if i % 2 else 1) * cos(pi / 2 + i * pi / 5),
-             radius * (inward if i % 2 else 1) * sin(pi / 2 + i * pi / 5)) for i in range(10)]
+def star(radius, inward):
+    # Chamfer the five points so the power rail has a highlight at grazing angles.
+    points = []
+    for i in range(10):
+        angle = pi / 2 + i * pi / 5
+        r = radius * (inward if i % 2 else 1)
+        chamfer = 0.048 if i % 2 else 0.065
+        points.extend((r * cos(angle + d), r * sin(angle + d)) for d in (-chamfer, chamfer))
+    return points
 
 
 def capsule(radius, half_width):
-    return [(half_width * (1 if cos(a) >= 0 else -1) + radius * cos(a), radius * sin(a))
-            for a in (tau * (i + 0.5) / 32 for i in range(32))]
+    # Explicit semicircles keep the long edges straight and their ends tangent.
+    return [(side * half_width + radius * cos(angle), radius * sin(angle))
+            for side, start in ((1, -pi / 2), (-1, pi / 2))
+            for angle in (start + pi * i / 8 for i in range(9))]
 
 
 def solid(name, footprint, profile, directory, bottom=True):
@@ -100,56 +108,98 @@ def solid(name, footprint, profile, directory, bottom=True):
 def png(path, style):
     # A grayscale albedo map keeps the lane hue under the color profile's control.
     size = 64
-    pixels = []
+    pixels = bytearray()
+    ribbon = style != "gem"
     for y in range(size):
         pixels.append(0)
         for x in range(size):
             u, v = (2*x/(size-1)-1, 2*y/(size-1)-1)
-            if style == "tail":
-                shade = 0.34 + 0.66 * exp(-3.8*v*v)
-            else:
-                radius = sqrt(u*u + v*v)
-                specular = exp(-((u + 0.35)**2 / 0.045 + (v - 0.35)**2 / 0.46))
-                gleam = exp(-((u - 0.38)**2 / 0.018 + (v - 0.15)**2 / 0.75))
-                shade = 0.44 + 0.30 * min(radius, 1) + 0.24 * specular + 0.17 * gleam
+            if ribbon:
+                if style == "open-tail":
+                    shade = 0.52 + 0.21 * exp(-2.5 * v * v)
+                    opacity = 0.52 * max(0, 1 - v * v) ** 1.4
+                else:
+                    shade = 0.75 + 0.25 * exp(-9 * v * v)
+                    opacity = max(0, 1 - v ** 6)
+                gray = round(255 * shade)
+                pixels.extend((gray, gray, gray, round(255 * opacity)))
+                continue
+            radius = min(hypot(u, v), 1)
+            glint = exp(-((u + 0.42) ** 2 / 0.035 + (v - 0.28) ** 2 / 0.40))
+            shoulder = exp(-((u - 0.34) ** 2 / 0.14 + (v - 0.32) ** 2 / 0.53))
+            shade = 0.32 + 0.38 * radius + 0.35 * glint + 0.16 * shoulder
             pixels.append(round(255 * min(shade, 1)))
     def chunk(kind, data):
         body = kind + data
         return struct.pack(">I", len(data)) + body + struct.pack(">I", zlib.crc32(body))
     path.write_bytes(b"\x89PNG\r\n\x1a\n" +
-                     chunk(b"IHDR", struct.pack(">IIBBBBB", size, size, 8, 0, 0, 0, 0)) +
+                     chunk(b"IHDR", struct.pack(">IIBBBBB", size, size, 8, 6 if ribbon else 0, 0, 0, 0)) +
                      chunk(b"IDAT", zlib.compress(bytes(pixels), 9)) + chunk(b"IEND", b""))
 
 
 def gem(name, note_type, power, folder):
     tap = note_type == "tap"
     hopo = note_type == "hopo"
-    points = 10 if power else 32
     model = Obj(name)
+    edge = None
 
-    def step(radius, y, slot, tip=1):
-        points_xy = star(radius, tip) if power and tip < 1 else circle(radius, points)
-        edge = model.ring(points_xy, y)
-        if model.edge:
-            model.bridge(model.edge, edge, slot)
+    def step(radius, height, slot, inward=None):
+        nonlocal edge
+        points = star(radius, inward if inward is not None else 1.0) if power else circle(radius, 20)
+        ring = model.ring([(x, z * 0.93) for x, z in points], height)
+        if edge is None:
+            model.cap(ring, slot, height, down=True)
         else:
-            model.cap(edge, slot, y, down=True)
-        model.edge = edge
+            model.bridge(edge, ring, slot)
+        edge = ring
 
-    model.edge = None
-    step(0.157 if not power else 0.173, 0.009, "metal", 0.66)
-    step(0.172 if not power else 0.192, 0.013, "metal" if not power else "power", 0.66)
-    step(0.173 if not power else 0.19, 0.027, "metal" if not power else "power", 0.66)
-    step(0.172, 0.034, "outline", 0.68)
-    step(0.167, 0.043, "fret", 0.68)
+    if power:
+        step(0.172, 0.005, "power", 0.68)
+        step(0.180, 0.013, "power", 0.68)
+        step(0.174, 0.027, "power", 0.68)
+        step(0.154, 0.035, "outline", 0.72)
+        step(0.141, 0.044, "fret", 0.76)
+    else:
+        step(0.151, 0.005, "metal")
+        step(0.162, 0.012, "metal")
+        step(0.161, 0.029, "metal")
+        step(0.156, 0.036, "outline")
+        step(0.158, 0.048, "fret")
+
+    # Keep a raised colored shoulder on every type. The tap face then steps
+    # down into a broad, profile-controlled dark panel under its silver crown.
     if tap:
-        step(0.145, 0.048, "fret", 0.71)
-    step(0.091, 0.078, "tapStrip" if tap else "fret")
-    step(0.074 if hopo else 0.061, 0.082, "glow" if hopo else "outline")
-    step(0.071 if hopo else 0.059, 0.092, "glow" if hopo else "highlight")
-    step(0.055 if hopo else 0.050, 0.098 if hopo else 0.096, "glow" if hopo else "highlight")
-    model.cap(model.edge, "glow" if hopo else "highlight", 0.098 if hopo else 0.096)
+        step(0.129 if not power else 0.115, 0.057, "fret")
+        step(0.071, 0.058, "tapStrip")
+    else:
+        step(0.112 if not power else 0.102, 0.065, "fret")
+        step(0.070, 0.083, "fret")
+    step(0.062, 0.077 if tap else 0.085, "outline")
+    crown = "glow" if hopo else "highlight"
+    step(0.057 if hopo else 0.050, 0.099 if hopo else 0.093, crown)
+    height = 0.105 if hopo else 0.097
+    step(0.043 if hopo else 0.037, height, crown)
+    model.cap(edge, crown, height)
     model.write(folder)
+
+
+def open_bar(name, hopo, power, folder):
+    rail = "power" if power else "metal"
+    inset = "glow" if hopo else "outline"
+    solid(name, lambda radius: capsule(radius, 0.896),
+          [(0.065, 0.004, rail), (0.073, 0.010, rail),
+           (0.070, 0.022, rail), (0.066, 0.026, inset),
+           (0.047 if hopo else 0.057, 0.036, inset),
+           (0.036 if hopo else 0.052, 0.042, "color")], folder)
+
+
+def receptor(pressed, folder):
+    solid("fret-pressed" if pressed else "fret", lambda radius: circle(radius, 24),
+          [(0.163, 0.004, "outline"), (0.173, 0.009, "outline"),
+           (0.170, 0.015, "color"), (0.154, 0.021, "color"),
+           (0.139, 0.023, "outline"), (0.129, 0.025, "highlight"),
+           (0.122, 0.021, "highlight"), (0.107, 0.012, "outline"),
+           (0.099 if pressed else 0.090, 0.007 if pressed else 0.009, "inner" if pressed else "outline")], folder)
 
 
 def main():
@@ -164,19 +214,19 @@ def main():
     solid("ring", circle, [(0.12, 0, "shadow"), (0.134, 0.008, "color"),
           (0.113, 0.013, "hot"), (0.089, 0.008, "color"), (0.081, 0, "shadow")], rings, False)
 
-    def note(model, emission=0.23):
-        return dict(model=model + ".obj", texture="gem-shine.png", metallic=0.03, smoothness=0.72,
-                    emission=emission, scale=[1, 1, 1], offset=[0, 0, 0], rotation=[0, 0, 0])
+    def note(model):
+        return dict(model=model + ".obj", texture="gem-shine.png", metallic=0.04,
+                    smoothness=0.58, emission=0.10)
 
     names = ("normal", "hopo", "tap", "open", "openHopo")
     guitar = manifest("classic-five-fret", "Classic Five-Fret (Clone Hero-inspired)", CLASSIC,
         extends=RINGS, notes={kind: note(kind) for kind in names},
         starPowerNotes={kind: note(kind + "-sp") for kind in names},
         strikeline=dict(model="fret.obj", pressedModel="fret-pressed.obj", pressDepth=0.012,
-                        offset=[0, 0, 0], metallic=0.08, smoothness=0.68),
-        sustain=dict(width=0.077, height=0.006, crown=0.012, texture="tail-shine.png", endCap="cap.obj",
+                        metallic=0.04, smoothness=0.48),
+        sustain=dict(width=0.083, height=0.007, crown=0.010, texture="tail-shine.png", endCap="cap.obj",
                      endCapScale=1.0, flat=False),
-        openSustain=dict(width=1.76, height=0.004, texture="tail-shine.png", flat=False),
+        openSustain=dict(width=0.80, height=0.004, texture="open-tail-shine.png", flat=False),
         activationEffect=dict(ring, model="activation.obj", duration=0.34, expand=2.4, particles=6))
 
     for name in ("normal", "hopo", "tap"):
@@ -184,23 +234,17 @@ def main():
         gem(name + "-sp", name, True, guitar)
     for name in ("open", "openHopo"):
         for power in (False, True):
-            solid(name + ("-sp" if power else ""), lambda r: capsule(r, 0.875),
-                  [(0.078, 0.009, "metal"), (0.086, 0.015, "power" if power else "metal"),
-                   (0.088, 0.026, "glow" if name == "openHopo" else "outline"),
-                   (0.079, 0.044, "glow" if name == "openHopo" else "outline"),
-                   (0.066, 0.051, "fret")], guitar)
+            open_bar(name + ("-sp" if power else ""), name == "openHopo", power, guitar)
 
     for pressed in (False, True):
-        top = 0.026 if pressed else 0.037
-        solid("fret-pressed" if pressed else "fret", circle,
-              [(0.173, 0.008, "outline"), (0.177, 0.013, "color"),
-               (0.167, 0.026, "color"), (0.137, 0.030, "color"),
-               (0.123, top, "highlight"), (0.111, top, "highlight"),
-               (0.096, 0.017, "inner" if pressed else "outline")], guitar)
-    solid("cap", circle, [(0.037, 0.001, "color"), (0.036, 0.009, "color")], guitar)
+        receptor(pressed, guitar)
+    solid("cap", lambda radius: circle(radius, 12),
+          [(0.038, 0.001, "color"), (0.041, 0.004, "color"),
+           (0.032, 0.008, "color")], guitar)
     (guitar / "activation.obj").write_bytes((rings / "ring.obj").read_bytes())
     png(guitar / "gem-shine.png", "gem")
     png(guitar / "tail-shine.png", "tail")
+    png(guitar / "open-tail-shine.png", "open-tail")
 
     manifest("classic-accessible", "Classic Five-Fret High Contrast",
              "954e5414-6c16-4bd4-9c7a-7f1268eafe73", extends=CLASSIC,
