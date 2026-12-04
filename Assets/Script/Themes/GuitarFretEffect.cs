@@ -86,7 +86,6 @@ namespace YARG.Themes
                     tint *= 1f + Emission;
                     tint.a = alpha;
                     block.SetColor(ParticleColor, tint);
-                    tint *= fade;
                 }
                 block.SetColor(BaseColor, tint);
                 block.SetColor(EmissionColor, tint * Emission);
