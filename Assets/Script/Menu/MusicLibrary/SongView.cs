@@ -105,6 +105,10 @@ namespace YARG.Menu.MusicLibrary
         private Button _remoteStatusButton;
         private LayoutElement _buttonHelpLayout;
         private float _buttonHelpWidth;
+        private LayoutElement _remoteTitleLayout;
+        private LayoutElement _remoteMetadataLayout;
+        private LayoutElement _scoreLayout;
+        private float _scoreWidth;
 
         public override void Show(bool selected, ViewType viewType)
         {
@@ -170,6 +174,8 @@ namespace YARG.Menu.MusicLibrary
             _headerSongCount.SetActive(isHeader || viewType is PlaylistViewType);
 
             var remoteView = viewType as RemoteLibraryViewType;
+            bool downloaded = remoteView?.IsDownloaded == true;
+            SetDownloadedTrackLayout(downloaded && remoteView.HasTrackMetadata);
             string scoreText = null;
             if (scoreInfoMode == HighScoreInfoMode.Score)
             {
@@ -187,7 +193,7 @@ namespace YARG.Menu.MusicLibrary
                 _scoreText.text = scoreText;
             }
 
-            // Leave room for scores and stars in the same row as the chart action.
+            // Keep downloaded-track actions and scores at their text width.
             bool hasHelpText = viewType is ButtonViewType || remoteView != null;
             _buttonHelpText.gameObject.SetActive(hasHelpText);
             if (hasHelpText)
@@ -198,6 +204,8 @@ namespace YARG.Menu.MusicLibrary
             {
                 _buttonHelpLayout = _buttonHelpText.GetComponent<LayoutElement>();
                 _buttonHelpWidth = _buttonHelpLayout.preferredWidth;
+                _scoreLayout = _scoreText.GetComponent<LayoutElement>();
+                _scoreWidth = _scoreLayout.preferredWidth;
                 _remoteStatusButton = _buttonHelpText.gameObject.AddComponent<Button>();
                 _remoteStatusButton.transition = Selectable.Transition.None;
                 _remoteStatusButton.navigation = new UnityEngine.UI.Navigation { mode = UnityEngine.UI.Navigation.Mode.None };
@@ -209,9 +217,8 @@ namespace YARG.Menu.MusicLibrary
             if (_remoteStatusButton != null)
             {
                 _remoteStatusButton.enabled = remoteView != null;
-                bool compactStatus = remoteView != null && (scoreInfo != null ||
-                    !string.IsNullOrEmpty(scoreText) || _starView.gameObject.activeSelf);
-                _buttonHelpLayout.preferredWidth = compactStatus ? -1f : _buttonHelpWidth;
+                _buttonHelpLayout.preferredWidth = downloaded ? -1f : _buttonHelpWidth;
+                _scoreLayout.preferredWidth = downloaded ? -1f : _scoreWidth;
             }
 
             // Show/hide favorite button
@@ -311,6 +318,32 @@ namespace YARG.Menu.MusicLibrary
                     ? _favouriteFilled
                     : _favoriteUnfilled;
             }
+        }
+
+        private void SetDownloadedTrackLayout(bool enabled)
+        {
+            if (_remoteTitleLayout == null)
+            {
+                if (!enabled) return;
+
+                // The normal song title has a fixed width. Give downloaded tracks
+                // two flexible columns so the metadata keeps its own space.
+                _remoteTitleLayout = AddTrackTextLayout(PrimaryTextLabel.gameObject, 3f);
+                _remoteMetadataLayout = AddTrackTextLayout(_secondaryTextContainer, 2f);
+            }
+
+            _remoteTitleLayout.enabled = enabled;
+            _remoteMetadataLayout.enabled = enabled;
+        }
+
+        private static LayoutElement AddTrackTextLayout(GameObject label, float flexibleWidth)
+        {
+            var layout = label.AddComponent<LayoutElement>();
+            layout.layoutPriority = 2;
+            layout.minWidth = 0f;
+            layout.preferredWidth = 0f;
+            layout.flexibleWidth = flexibleWidth;
+            return layout;
         }
 
         public void PrimaryTextClick()
