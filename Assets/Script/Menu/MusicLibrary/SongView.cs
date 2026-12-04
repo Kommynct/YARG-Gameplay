@@ -105,6 +105,8 @@ namespace YARG.Menu.MusicLibrary
         private Button _remoteStatusButton;
         private LayoutElement _buttonHelpLayout;
         private float _buttonHelpWidth;
+        private TextOverflowModes _buttonHelpOverflow;
+        private CanvasGroup _remoteStarsVisibility;
         private LayoutElement _remoteTitleLayout;
         private LayoutElement _remoteMetadataLayout;
         private LayoutElement _scoreLayout;
@@ -115,6 +117,9 @@ namespace YARG.Menu.MusicLibrary
             base.Show(selected, viewType);
 
             var scoreInfoMode = SettingsManager.Settings.HighScoreInfo.Value;
+            var remoteView = viewType as RemoteLibraryViewType;
+            bool remoteTrack = remoteView?.Track != null;
+            SetRemoteTrackLayout(remoteTrack);
 
             // use category header primary text (which supports wider text), when used as section header
             if (viewType.UseWiderPrimaryText)
@@ -133,7 +138,7 @@ namespace YARG.Menu.MusicLibrary
             // Set score and instrument display
             var scoreInfo = viewType.GetScoreInfo();
             bool isHeader = viewType is SortHeaderViewType or SecondaryHeaderViewType;
-            _instrumentDifficultyViewContainer.SetActive(isHeader || scoreInfo is not null);
+            _instrumentDifficultyViewContainer.SetActive(isHeader || remoteTrack || scoreInfo is not null);
             _instrumentDifficultyView.gameObject.SetActive(scoreInfo is not null);
             if (scoreInfo is not null)
             {
@@ -143,7 +148,12 @@ namespace YARG.Menu.MusicLibrary
 
             // Set star view
             var starAmount = viewType.GetStarAmount();
-            _starView.gameObject.SetActive(scoreInfoMode == HighScoreInfoMode.Stars && starAmount is not null);
+            _starView.gameObject.SetActive(scoreInfoMode == HighScoreInfoMode.Stars &&
+                (remoteTrack || starAmount is not null));
+            if (_remoteStarsVisibility != null)
+            {
+                _remoteStarsVisibility.alpha = remoteTrack && starAmount == null ? 0f : 1f;
+            }
             if (starAmount is not null)
             {
                 _starView.SetStars(starAmount.Value);
@@ -173,9 +183,6 @@ namespace YARG.Menu.MusicLibrary
             _fullComboView.SetActive(isHeader && scoreInfo is { IsFc: true });
             _headerSongCount.SetActive(isHeader || viewType is PlaylistViewType);
 
-            var remoteView = viewType as RemoteLibraryViewType;
-            bool downloaded = remoteView?.IsDownloaded == true;
-            SetDownloadedTrackLayout(downloaded && remoteView.HasTrackMetadata);
             string scoreText = null;
             if (scoreInfoMode == HighScoreInfoMode.Score)
             {
@@ -186,14 +193,14 @@ namespace YARG.Menu.MusicLibrary
                     _ => null
                 };
             }
-            bool showScore = scoreText != null && (remoteView == null || scoreText.Length != 0);
+            bool showScore = scoreText != null && (remoteTrack || viewType is SongViewType);
             _scoreText.gameObject.SetActive(showScore);
             if (showScore)
             {
                 _scoreText.text = scoreText;
             }
 
-            // Keep downloaded-track actions and scores at their text width.
+            // Keep the action and score columns aligned across remote track rows.
             bool hasHelpText = viewType is ButtonViewType || remoteView != null;
             _buttonHelpText.gameObject.SetActive(hasHelpText);
             if (hasHelpText)
@@ -204,6 +211,7 @@ namespace YARG.Menu.MusicLibrary
             {
                 _buttonHelpLayout = _buttonHelpText.GetComponent<LayoutElement>();
                 _buttonHelpWidth = _buttonHelpLayout.preferredWidth;
+                _buttonHelpOverflow = _buttonHelpText.overflowMode;
                 _scoreLayout = _scoreText.GetComponent<LayoutElement>();
                 _scoreWidth = _scoreLayout.preferredWidth;
                 _remoteStatusButton = _buttonHelpText.gameObject.AddComponent<Button>();
@@ -217,8 +225,9 @@ namespace YARG.Menu.MusicLibrary
             if (_remoteStatusButton != null)
             {
                 _remoteStatusButton.enabled = remoteView != null;
-                _buttonHelpLayout.preferredWidth = downloaded ? -1f : _buttonHelpWidth;
-                _scoreLayout.preferredWidth = downloaded ? -1f : _scoreWidth;
+                _buttonHelpLayout.preferredWidth = remoteTrack ? 240f : _buttonHelpWidth;
+                _buttonHelpText.overflowMode = remoteTrack ? TextOverflowModes.Ellipsis : _buttonHelpOverflow;
+                _scoreLayout.preferredWidth = remoteTrack ? 120f : _scoreWidth;
             }
 
             // Show/hide favorite button
@@ -320,16 +329,16 @@ namespace YARG.Menu.MusicLibrary
             }
         }
 
-        private void SetDownloadedTrackLayout(bool enabled)
+        private void SetRemoteTrackLayout(bool enabled)
         {
             if (_remoteTitleLayout == null)
             {
                 if (!enabled) return;
 
-                // The normal song title has a fixed width. Give downloaded tracks
-                // two flexible columns so the metadata keeps its own space.
+                // Share the remaining width between title and metadata on every remote track.
                 _remoteTitleLayout = AddTrackTextLayout(PrimaryTextLabel.gameObject, 3f);
                 _remoteMetadataLayout = AddTrackTextLayout(_secondaryTextContainer, 2f);
+                _remoteStarsVisibility = _starView.GetComponent<CanvasGroup>() ?? _starView.gameObject.AddComponent<CanvasGroup>();
             }
 
             _remoteTitleLayout.enabled = enabled;
