@@ -33,6 +33,7 @@ namespace YARG.Menu.MusicLibrary
         private string _currentSearchText = string.Empty;
         private bool _searchNavigationActive;
         private bool _readingWaylandClipboard;
+        private TMP_InputField.OnValidateInput _previousInputValidator;
         private static readonly bool NativeWayland = Application.platform == RuntimePlatform.LinuxPlayer &&
             Environment.GetCommandLineArgs().Contains("-force-wayland");
 
@@ -59,6 +60,12 @@ namespace YARG.Menu.MusicLibrary
 
         private void OnEnable()
         {
+            if (NativeWayland)
+            {
+                _previousInputValidator = _searchField.onValidateInput;
+                _searchField.onValidateInput = ValidateWaylandSearchInput;
+            }
+
             _searchField.onSelect.AddListener(OnSearchFieldSelected);
             _searchField.onDeselect.AddListener(OnSearchFieldDeselected);
             _searchField.onSubmit.AddListener(OnSearchFieldSubmitted);
@@ -186,6 +193,20 @@ namespace YARG.Menu.MusicLibrary
             }
         }
 
+        private char ValidateWaylandSearchInput(string text, int index, char character)
+        {
+            var keyboard = Keyboard.current;
+            if (keyboard != null &&
+                (keyboard.leftMetaKey.isPressed || keyboard.leftMetaKey.wasPressedThisFrame ||
+                    keyboard.rightMetaKey.isPressed || keyboard.rightMetaKey.wasPressedThisFrame))
+            {
+                // Native Wayland can deliver a text event for a desktop shortcut.
+                return '\0';
+            }
+
+            return _previousInputValidator?.Invoke(text, index, character) ?? character;
+        }
+
         private async UniTaskVoid PasteWaylandVideoLink()
         {
             var text = _searchField.text;
@@ -222,6 +243,12 @@ namespace YARG.Menu.MusicLibrary
 
         private void OnDisable()
         {
+            if (NativeWayland && _searchField.onValidateInput == ValidateWaylandSearchInput)
+            {
+                _searchField.onValidateInput = _previousInputValidator;
+                _previousInputValidator = null;
+            }
+
             _searchField.onSelect.RemoveListener(OnSearchFieldSelected);
             _searchField.onDeselect.RemoveListener(OnSearchFieldDeselected);
             _searchField.onSubmit.RemoveListener(OnSearchFieldSubmitted);
