@@ -55,6 +55,8 @@ namespace YARG.Gameplay.Player
         /// </remarks>
         public double InputCalibration => -Player.Profile.InputCalibrationSeconds;
 
+        internal virtual double FirstPlayableNoteTime => Chart.GetFirstNoteStartTime();
+
         public abstract BaseEngine BaseEngine { get; }
 
         public BaseStats BaseStats => BaseEngine.BaseStats;

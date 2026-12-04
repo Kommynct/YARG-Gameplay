@@ -70,11 +70,20 @@ namespace YARG.Audio.BASS
             return true;
         }
 
-        public static double GetStartPosition(double onset, double audioLeadIn, double firstPlayableTime,
-            double playableLeadIn, double songOffset, double audioCalibration)
+        public static double GetLatestChartStart(double firstNoteTime, double noteLeadIn,
+            double visualCalibration, double inputCalibration, double earlyHitWindow)
+        {
+            // Measure to the note itself. Preserve the full early hit window even when
+            // it extends earlier than the configured lead-in.
+            return firstNoteTime - Math.Max(noteLeadIn + Math.Max(0, visualCalibration),
+                inputCalibration + Math.Max(noteLeadIn, earlyHitWindow));
+        }
+
+        public static double GetStartPosition(double onset, double audioLeadIn, double latestChartStart,
+            double songOffset, double audioCalibration)
         {
             return Math.Max(0, Math.Min(onset - audioLeadIn - Math.Max(0, audioCalibration),
-                firstPlayableTime - songOffset - playableLeadIn));
+                latestChartStart - songOffset));
         }
     }
 }

@@ -345,6 +345,8 @@ namespace YARG.Gameplay.Player
 
         protected List<TNote> Notes { get; set; }
 
+        internal override double FirstPlayableNoteTime => Notes.Count > 0 ? Notes[0].Time : double.PositiveInfinity;
+
         protected int NoteIndex { get; private set; }
 
         public InstrumentDifficulty<TNote> NoteTrack { get; private set; }

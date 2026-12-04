@@ -2401,7 +2401,7 @@
             },
             "IntroNoteLeadIn": {
                 "Name": "Playable Note Lead-In (Seconds)",
-                "Description": "Time to leave before the first playable note when skipping silence. The first hit window is always preserved."
+                "Description": "Minimum time from the end of the opening animations to the first playable note when skipping silence. The audio lead-in can require starting earlier."
             },
             "PracticeRestartDelay": {
                 "Name": "Practice Restart Delay",
