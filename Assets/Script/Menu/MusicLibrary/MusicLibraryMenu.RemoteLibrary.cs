@@ -8,7 +8,9 @@ using Cysharp.Threading.Tasks;
 using UnityEngine;
 using UnityEngine.Networking;
 using YARG.Core.Audio;
+using YARG.Core.Game;
 using YARG.Core.Logging;
+using YARG.Core.Song;
 using YARG.Helpers;
 using YARG.Menu.Data;
 using YARG.Menu.Persistent;
@@ -25,6 +27,7 @@ namespace YARG.Menu.MusicLibrary
         private readonly Action _action;
         private readonly Action _secondaryAction;
         private readonly Func<Sprite> _art;
+        private readonly SongViewType _localSong;
         public string TrackIdentity { get; }
         public ImportJob Job { get; }
         public RemoteTrack Track { get; }
@@ -33,18 +36,22 @@ namespace YARG.Menu.MusicLibrary
         public override string StableId { get; }
         public RemoteLibraryViewType(string id, string primary, string secondary, Action action = null,
             string side = "", Func<Sprite> art = null, Action secondaryAction = null,
-            RemoteTrack track = null, ImportJob job = null, string actionLabel = null)
+            RemoteTrack track = null, ImportJob job = null, string actionLabel = null, SongViewType localSong = null)
         {
             StableId = "Remote:" + id;
             TrackIdentity = track == null ? null : id;
             _primary = Clean(primary); _secondary = Clean(secondary); _side = Clean(side);
             _action = action; _art = art; _secondaryAction = secondaryAction; Track = track; Job = job;
             ActionLabel = actionLabel;
+            _localSong = localSong;
         }
         internal static string Clean(string value) => (value ?? "").Replace("<", "‹").Replace(">", "›");
         public override string GetPrimaryText(bool selected) => FormatAs(_primary, TextType.Primary, selected);
         public override string GetSecondaryText(bool selected) => FormatAs(_secondary, TextType.Secondary, selected);
         public override string GetSideText(bool selected) => _side;
+        public override ScoreInfo? GetScoreInfo() => _localSong?.GetScoreInfo();
+        public override StarAmount? GetStarAmount() => _localSong?.GetStarAmount();
+        public string GetScoreText(bool selected) => _localSong?.GetSideText(selected) ?? string.Empty;
         public override Sprite GetIcon() => _art?.Invoke();
         public override void IconClick() => _action?.Invoke();
         public override void PrimaryButtonClick() => _action?.Invoke();
@@ -68,6 +75,8 @@ namespace YARG.Menu.MusicLibrary
         private CancellationTokenSource _remoteArtworkCancellation;
         private long _remoteArtworkClock;
         private RemoteLibraryRuntime _remote;
+        private readonly Dictionary<string, SongEntry> _remoteSongsByFolder = new(StringComparer.Ordinal);
+        private int _remoteSongsRevision = -1;
         private CancellationTokenSource _remotePreview;
         private CancellationTokenSource _remotePreviewWarmup;
         private string _remotePreviewTrack;
@@ -309,11 +318,13 @@ namespace YARG.Menu.MusicLibrary
                 ImportStage.Cancelled or ImportStage.Interrupted => "Retry import",
                 _ => "Import details"
             };
+            var song = job?.Stage == ImportStage.Completed ? FindRemoteSong(job.SongDirectory) : null;
             return new RemoteLibraryViewType(track.Identity, track.Title, metadata,
                 () => ActivateRemoteTrack(track), side: status, art: () => GetRemoteArtwork(track),
                 secondaryAction: job?.Stage == ImportStage.Completed ? () => ManageRemoteSong(job) :
                     cancellable ? () => CancelRemoteImport(job) : canStartPreview ? () => ToggleRemotePreview(track) : null,
-                track: track, job: job, actionLabel: action);
+                track: track, job: job, actionLabel: action,
+                localSong: song == null ? null : new SongViewType(this, song));
         }
 
         private void CancelRemoteImport(ImportJob job)
@@ -638,10 +649,24 @@ namespace YARG.Menu.MusicLibrary
         private static string NormalizeSongFolder(string path) =>
             Path.GetFullPath(path).TrimEnd(Path.DirectorySeparatorChar);
 
-        private static YARG.Core.Song.SongEntry FindRemoteSong(string directory)
+        private SongEntry FindRemoteSong(string directory)
         {
-            var folder = NormalizeSongFolder(directory);
-            return SongContainer.UnfilteredSongs.FirstOrDefault(song => NormalizeSongFolder(song.SortBasedLocation) == folder);
+            if (string.IsNullOrEmpty(directory))
+            {
+                return null;
+            }
+
+            if (_remoteSongsRevision != SongContainer.LibraryRevision)
+            {
+                _remoteSongsByFolder.Clear();
+                foreach (var song in SongContainer.UnfilteredSongs)
+                {
+                    _remoteSongsByFolder.TryAdd(NormalizeSongFolder(song.SortBasedLocation), song);
+                }
+                _remoteSongsRevision = SongContainer.LibraryRevision;
+            }
+
+            return _remoteSongsByFolder.GetValueOrDefault(NormalizeSongFolder(directory));
         }
 
         private static void ReportImportError(Exception error)
