@@ -202,7 +202,7 @@ namespace YARG.Settings.Metadata
             groups.Add(new FieldGroup("General", collapsedByDefault: true, new[]
             {
                 new FieldSubGroup(null, openByDefault: true,
-                    "Metal", "MetalStarPower", "Miss", "TapStripEmission"),
+                    "Metal", "MetalStarPower", "Miss", "TapStripEmission", "RingFlameColor"),
             }));
 
             return groups.ToArray();

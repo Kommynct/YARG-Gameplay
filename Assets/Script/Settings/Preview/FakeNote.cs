@@ -297,7 +297,7 @@ namespace YARG.Settings.Preview
             var cacheTransform = transform;
             cacheTransform.localPosition = cacheTransform.localPosition.WithZ(z);
 
-            if (!_triggeredHit && z <= TrackPlayer.STRIKE_LINE_POS && FakeTrackPlayer.ShowThemeHits && !NoteRef.ForceMiss)
+            if (!_triggeredHit && z <= TrackPlayer.STRIKE_LINE_POS && FakeTrackPlayer.ShowHitEffects && !NoteRef.ForceMiss)
             {
                 _triggeredHit = true;
                 _currentNoteGroup.SetActive(false);

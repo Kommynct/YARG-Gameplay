@@ -3393,6 +3393,10 @@
                 "WhiteParticles": {
                     "Name": "White Particles"
                 },
+                "RingFlameColor": {
+                    "Name": "Ring Flames",
+                    "Description": "Sets the color of the Ring Flames hit effect on all five-fret guitar lanes."
+                },
                 "TapStripEmission": {
                     "Name": "Tap Strip Emission",
                     "Description": "Controls the brightness of the center strip on tap notes. At 0, the strip appears dark; at 100, it glows with the note color."
