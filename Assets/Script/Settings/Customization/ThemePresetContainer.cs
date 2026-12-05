@@ -80,11 +80,35 @@ namespace YARG.Settings.Customization
             return preset;
         }
 
-        private ThemePreset GetComponentSource(ThemePreset preset, string component)
+        internal ThemePreset GetDefaultComponentChoice(ThemePreset preset, string component)
+        {
+            if (!_folders.TryGetValue(preset.Id, out var folder)) return preset;
+
+            var source = GetComponentSource(preset, component, skipOwnChoice: true);
+            if (source != null) return source;
+
+            var manifest = folder.Manifest;
+            bool hasLocalStyle = component switch
+            {
+                "notes" or "starPowerNotes" => manifest[component] is JObject notes &&
+                    notes.Properties().Any(note => note.Name is not ("open" or "openHopo")),
+                "openNotes" => HasOpenStyle(manifest["notes"]) || HasOpenStyle(manifest["starPowerNotes"]),
+                "sustains" => manifest["sustain"] != null || manifest["openSustain"] != null,
+                _ => manifest[component] != null
+            };
+            return hasLocalStyle ? preset : GetPresetById(folder.ParentId) ?? ThemePreset.Default;
+
+            static bool HasOpenStyle(JToken notes) =>
+                notes is JObject group && (group["open"] != null || group["openHopo"] != null);
+        }
+
+        private ThemePreset GetComponentSource(ThemePreset preset, string component, bool skipOwnChoice = false)
         {
             var chain = GetGuitarTheme(preset).Chain;
+            _folders.TryGetValue(preset.Id, out var ownFolder);
             for (int i = chain.Count - 1; i >= 0; i--)
             {
+                if (skipOwnChoice && chain[i] == ownFolder) continue;
                 if (chain[i].Manifest["components"] is not JObject components ||
                     !components.TryGetValue(component, out var value))
                 {
