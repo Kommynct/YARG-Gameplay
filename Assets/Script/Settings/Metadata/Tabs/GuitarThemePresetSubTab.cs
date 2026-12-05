@@ -35,7 +35,7 @@ namespace YARG.Settings.Metadata
             _fieldIndex = 0;
             foreach (var (key, label) in Components)
             {
-                var dropdown = new ComponentSetting(themes, _presetRef, key);
+                var dropdown = new ComponentSetting(themes, _presetRef, key, themes.GetDefaultComponentChoice(_presetRef, key));
                 CreateField(container, navGroup, nameof(ThemePreset), key, dropdown, false, displayName: label);
             }
         }
@@ -44,22 +44,25 @@ namespace YARG.Settings.Metadata
         {
             private readonly ThemePresetContainer _themes;
 
-            public ComponentSetting(ThemePresetContainer themes, ThemePreset preset, string component)
-                : base(themes.GetComponentOverride(preset, component),
-                    id => themes.SetComponentOverride(preset, component, id), localizable: false)
+            public ComponentSetting(ThemePresetContainer themes, ThemePreset preset, string component,
+                ThemePreset defaultChoice)
+                : base(defaultChoice.Id,
+                    id => themes.SetComponentOverride(preset, component, id == defaultChoice.Id ? Guid.Empty : id),
+                    localizable: false)
             {
                 _themes = themes;
-                Add(Guid.Empty);
+                Add(defaultChoice.Id);
                 foreach (var source in themes.DefaultPresets.Concat(themes.CustomPresets))
                 {
-                    if (themes.CanSelectComponent(preset, source, component)) Add(source.Id);
+                    if (source.Id != defaultChoice.Id && themes.CanSelectComponent(preset, source, component))
+                        Add(source.Id);
                 }
 
-                if (!PossibleValues.Contains(Value)) SetValueWithoutNotify(Guid.Empty);
+                var current = themes.GetComponentOverride(preset, component);
+                if (PossibleValues.Contains(current)) SetValueWithoutNotify(current);
             }
 
-            public override string ValueToString(Guid value) => value == Guid.Empty
-                ? "Inherit from base theme" : _themes.GetPresetById(value)?.Name ?? "Unavailable theme";
+            public override string ValueToString(Guid value) => _themes.GetPresetById(value)?.Name ?? "Unavailable theme";
         }
     }
 }
