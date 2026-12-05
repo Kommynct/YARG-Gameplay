@@ -31,6 +31,7 @@ namespace YARG.Gameplay.Visuals
         private bool _setShaderProperties = true;
 
         private GuitarSustainStyle _folderStyle;
+        internal Material SustainMaterial => _sustainMaterial;
         internal bool UsesOpenAccent => _folderStyle != null && _folderStyle.UseOpenAccent;
         private static readonly int BaseColor = Shader.PropertyToID("_BaseColor");
         private static readonly int LegacyColor = Shader.PropertyToID("_Color");
@@ -94,7 +95,7 @@ namespace YARG.Gameplay.Visuals
             {
                 if (_folderStyle != null)
                 {
-                    _meshRenderer.sharedMaterial = _sustainMaterial;
+                    _meshRenderer.sharedMaterial = _folderStyle.RibbonMaterial ?? _sustainMaterial;
                     _folderLineProperties = new MaterialPropertyBlock();
                     if (_folderStyle.Texture != null)
                     {
@@ -207,13 +208,21 @@ namespace YARG.Gameplay.Visuals
         {
             _currentLength = len;
             _currentStartZ = 0f;
+            _hitState = SustainState.Waiting;
             UpdateMeshGeometry();
             ResetAmplitudes();
         }
 
         public void SetState(SustainState state, Color c)
         {
+            bool ribbonStartChanged = _hitState != state && _folderStyle is { HeadInset: > 0f };
             _hitState = state;
+            if (ribbonStartChanged)
+            {
+                if (state == SustainState.Hitting && _player != null)
+                    _currentStartZ = GetHeldStart();
+                UpdateMeshGeometry();
+            }
 
             if (_materialInstance == null && _folderLineProperties == null) return;
 
@@ -296,7 +305,7 @@ namespace YARG.Gameplay.Visuals
 
             // Get the new line start position. Said position should be at
             // the strike line and relative to the note itself.
-            float newStart = -transform.parent.localPosition.z + TrackPlayer.STRIKE_LINE_POS;
+            float newStart = GetHeldStart();
 
             if (Mathf.Abs(_currentStartZ - newStart) > 0.001f)
             {
@@ -304,6 +313,9 @@ namespace YARG.Gameplay.Visuals
                 UpdateMeshGeometry();
             }
         }
+
+        private float GetHeldStart() =>
+            Mathf.Min(_currentLength, TrackPlayer.STRIKE_LINE_POS - transform.parent.localPosition.z);
 
         private void UpdateAnimation()
         {
@@ -353,21 +365,30 @@ namespace YARG.Gameplay.Visuals
                 _folderStyle.EndCap.transform.localPosition = new Vector3(0f, 0.01f + _folderStyle.Height + _folderStyle.Crown, _currentLength);
             }
 
-            // Create start edge vertices (at _currentStartZ)
+            // Keep an incoming ribbon behind its head. Once hit, its start follows the strikeline.
+            float headInset = _folderStyle != null && _hitState != SustainState.Hitting ? _folderStyle.HeadInset : 0f;
+            float start = Mathf.Min(_currentLength, headInset > 0f ? Mathf.Max(headInset, _currentStartZ) : _currentStartZ);
+            float startProgress = _currentLength > 0f ? Mathf.Clamp01(start / _currentLength) : 0f;
+            float startU = _folderStyle != null && _folderStyle.NormalizeTexture
+                ? 1f - startProgress : _currentLength - start;
+            float tailHalfWidth = halfWidth * (_folderStyle != null ? _folderStyle.TailWidthRatio : 1f);
+            float startHalfWidth = Mathf.Lerp(halfWidth, tailHalfWidth, startProgress);
+
+            // Create start edge vertices.
             for (int i = 0; i < verticesPerEdge; i++)
             {
                 float t = (float)i / subdivisions; // 0 to 1 across the width
-                float x = Mathf.Lerp(-halfWidth, halfWidth, t);
-                _vertices[i] = new Vector3(x, CrownHeight(t), _currentStartZ);
+                float x = Mathf.Lerp(-startHalfWidth, startHalfWidth, t);
+                _vertices[i] = new Vector3(x, CrownHeight(t), start);
                 _normals[i] = Vector3.up;
-                _uvs[i] = new Vector2(_currentLength - _currentStartZ, 1f - t);
+                _uvs[i] = new Vector2(startU, 1f - t);
             }
 
             // Create end edge vertices (at _currentLength)
             for (int i = 0; i < verticesPerEdge; i++)
             {
                 float t = (float)i / subdivisions; // 0 to 1 across the width
-                float x = Mathf.Lerp(-halfWidth, halfWidth, t);
+                float x = Mathf.Lerp(-tailHalfWidth, tailHalfWidth, t);
                 _vertices[verticesPerEdge + i] = new Vector3(x, 0.01f + CrownHeight(t), _currentLength); // Slightly elevated
                 _normals[verticesPerEdge + i] = Vector3.up;
                 _uvs[verticesPerEdge + i] = new Vector2(0f, 1f - t);
