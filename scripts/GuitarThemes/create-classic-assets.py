@@ -90,46 +90,63 @@ def solid(name, footprint, profile, directory, bottom=True):
 def open_note(name, folder, hopo, star_power):
     rail = "power" if star_power else "metal"
     channel = "openAccent" if star_power else "color"
-    # Keep a low separate rim and recess the color channel between its edges.
-    # The HOPO lip is both brighter and wider than the strum lip at distance.
-    profile = [(0.050, 0.009, rail), (0.060, 0.016, rail),
-               (0.061, 0.024, rail), (0.055, 0.035, "outline"),
-               (0.042, 0.038, "highlight"), (0.036, 0.034, channel)]
+    # The thicker sidewall is visible near the strikeline. Recess the
+    # profile-colored channel so it still reads as a separate part at distance.
+    profile = [(0.050, 0.010, rail), (0.061, 0.018, rail),
+               (0.063, 0.028, rail), (0.059, 0.039, "outline"),
+               (0.047, 0.051, "highlight"), (0.039, 0.045, channel)]
+    depth_scale = 1.44
     if hopo:
-        profile = [(0.060, 0.009, rail), (0.079, 0.016, rail),
-                   (0.080, 0.025, rail), (0.075, 0.037, "color"),
-                   (0.056, 0.049, "openGlow"), (0.034, 0.047, "openGlow"),
-                   (0.023, 0.037, "openAccent")]
+        profile = [(0.060, 0.010, rail), (0.079, 0.018, rail),
+                   (0.080, 0.030, rail), (0.075, 0.047, "color"),
+                   (0.056, 0.064, "openGlow"), (0.034, 0.062, "openGlow"),
+                   (0.023, 0.050, "openAccent")]
+        depth_scale = 1.28
 
     def footprint(radius):
-        return [(side * 0.884 + 1.23 * radius * cos(angle), radius * sin(angle))
+        return [(side * 0.884 + 1.23 * radius * cos(angle), depth_scale * radius * sin(angle))
                 for side, start in ((1, -pi / 2), (-1, pi / 2))
                 for angle in (start + pi * step / 8 for step in range(9))]
 
     solid(name, footprint, profile, folder)
 
 
-def open_texture(path, sustain=False):
+def texture(path, kind):
     size = 64
     pixels = bytearray()
+    ribbon = kind != "channel"
+
+    def smoothstep(value):
+        t = min(1, max(0, value))
+        return t * t * (3 - 2 * t)
+
     for y in range(size):
         v = 2 * y / (size - 1) - 1
         pixels.append(0)
-        if sustain:
-            edge_light = exp(-((abs(v) - 0.76) / 0.13) ** 2)
-            fade = min(1, (1 - abs(v)) * 9)
-            shade = round(255 * (0.44 + 0.42 * edge_light))
-            alpha = round(255 * (0.18 + 0.34 * edge_light) * fade)
-            pixels.extend((shade, shade, shade, alpha) * size)
-        else:
-            shade = round(255 * (0.58 + 0.36 * exp(-((v - 0.30) / 0.33) ** 2)))
+        if kind == "channel":
+            shade = round(255 * (0.44 + 0.35 * exp(-((v - 0.28) / 0.38) ** 2)))
             pixels.extend([shade] * size)
+            continue
+
+        outer_fade = smoothstep((1 - abs(v)) / 0.27)
+        if kind == "open":
+            shoulder = exp(-((abs(v) - 0.68) / 0.23) ** 2)
+            shade = round(255 * (0.51 + 0.38 * shoulder))
+            opacity = (0.15 + 0.30 * shoulder) * outer_fade
+        else:
+            core = exp(-(v / 0.79) ** 4)
+            shade = round(255 * (0.74 + 0.26 * core))
+            opacity = (0.55 + 0.43 * core) * outer_fade
+        for x in range(size):
+            u = x / (size - 1)
+            tip_fade = smoothstep(u / 0.18)
+            pixels.extend((shade, shade, shade, round(255 * opacity * tip_fade)))
 
     def chunk(kind, data):
         body = kind + data
         return struct.pack(">I", len(data)) + body + struct.pack(">I", zlib.crc32(body))
 
-    header = struct.pack(">IIBBBBB", size, size, 8, 6 if sustain else 0, 0, 0, 0)
+    header = struct.pack(">IIBBBBB", size, size, 8, 6 if ribbon else 0, 0, 0, 0)
     path.write_bytes(b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", header) +
                      chunk(b"IDAT", zlib.compress(pixels, 9)) + chunk(b"IEND", b""))
 
@@ -156,14 +173,18 @@ def main():
         power_notes[key] = dict(notes[key], model=name + "-power.obj")
     classic = manifest("classic-five-fret", "Classic Five-Fret", CLASSIC,
                        extends=legacy_id("Circular (Beta)"), notes=notes, starPowerNotes=power_notes,
-                       sustain={"width": 0.14},
-                       openSustain=dict(width=1.14, height=0.007, texture="open-sustain.png",
-                                        useOpenAccent=True, heldEmission=1.22))
+                       sustain=dict(width=0.19, height=0.012, crown=0.006, texture="lane-sustain.png",
+                                    headInset=0.075, tailWidthRatio=0.81, normalizeTexture=True,
+                                    useRibbonMaterial=True, flat=True, heldEmission=1.55),
+                       openSustain=dict(width=1.20, height=0.006, texture="open-sustain.png",
+                                        headInset=0.098, tailWidthRatio=0.91, normalizeTexture=True,
+                                        useOpenAccent=True, useRibbonMaterial=True, heldEmission=1.10))
     for hopo, name in ((False, "open-strum"), (True, "open-hopo")):
         open_note(name, classic, hopo, False)
         open_note(name + "-power", classic, hopo, True)
-    open_texture(classic / "open-channel.png")
-    open_texture(classic / "open-sustain.png", sustain=True)
+    texture(classic / "open-channel.png", "channel")
+    texture(classic / "open-sustain.png", "open")
+    texture(classic / "lane-sustain.png", "lane")
 
     manifest("classic-accessible", "Classic Five-Fret High Contrast",
              "954e5414-6c16-4bd4-9c7a-7f1268eafe73", extends=CLASSIC,
