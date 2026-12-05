@@ -4,7 +4,7 @@ Open **Settings → Presets → Guitar Themes** to preview, copy, edit, or expor
 
 Open **Profiles → Theme** and select a finished theme for the profile. Choosing a theme replaces any old per-instrument theme and component overrides stored by earlier builds.
 
-Copy a theme under **Settings → Presets → Guitar Themes** to edit it. The copy has separate pickers for note style, open note style, star power note style, sustain style, fret style, hit effect, and star power activation effect. **Inherit from base theme** resets only the selected component. Pick **Ring Flames** in **Hit effect** to use it with those styles. Set its color under **Settings → Presets → Color Profiles → Guitar (5-Fret) → General**. It defaults to warm orange. **Classic Five-Fret High Contrast** has wider sustain trails, more distinct note sizes, and reduced effects.
+Copy a theme under **Settings → Presets → Guitar Themes** to edit it. The copy has separate pickers for note style, open note style, star power note style, sustain style, fret style, hit effect, and star power activation effect. Each picker starts with the theme that supplies that part. Select that theme again to restore the original part. Pick **Ring Flames** in **Hit effect** to use it with those styles. Set its color under **Settings → Presets → Color Profiles → Guitar (5-Fret) → General**. It defaults to warm orange. **Classic Five-Fret High Contrast** has wider sustain trails, more distinct note sizes, and reduced effects.
 
 ## Create a theme
 
