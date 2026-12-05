@@ -79,6 +79,7 @@ Use the normal sustain or open sustain object with the following properties. The
 | `texture` | PNG ribbon map. U follows length and V spans width |
 | `endCap` | OBJ for the far end of the sustain |
 | `endCapScale` | Cap size multiplier, 0.02–5 |
+| `heldEmission` | Brightness multiplier while held, 0–3. Defaults to 3 |
 | `useOpenAccent` | On open sustains, use the profile’s open-strum color for the ribbon |
 | `flat` | `true` to disable whammy deformation of the trail |
 

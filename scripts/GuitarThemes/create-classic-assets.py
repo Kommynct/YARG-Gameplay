@@ -157,7 +157,8 @@ def main():
     classic = manifest("classic-five-fret", "Classic Five-Fret", CLASSIC,
                        extends=legacy_id("Circular (Beta)"), notes=notes, starPowerNotes=power_notes,
                        sustain={"width": 0.14},
-                       openSustain=dict(width=1.14, height=0.007, texture="open-sustain.png", useOpenAccent=True))
+                       openSustain=dict(width=1.14, height=0.007, texture="open-sustain.png",
+                                        useOpenAccent=True, heldEmission=1.22))
     for hopo, name in ((False, "open-strum"), (True, "open-hopo")):
         open_note(name, classic, hopo, False)
         open_note(name + "-power", classic, hopo, True)
