@@ -99,6 +99,8 @@ A burst accepts `model`, `texture`, the transforms and material properties liste
 | `emission` | 0–2 | 0.8 |
 | `particles` | 0–32 sparks | 0 |
 | `disabled` | Boolean | false |
+| `fitReceptor` | Boolean. Fit a burst authored around a 0.30-unit footprint to the resting fret model | false |
+| `openOpacity` | 0–1 opacity multiplier for each receptor in a full-width open hit | 1 |
 | `ringFlame` | Boolean for `hitEffect`. Uses additive blending and the color profile’s Ring Flames color | false |
 
 ## Examples and compatibility
