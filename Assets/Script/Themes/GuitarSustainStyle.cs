@@ -12,5 +12,6 @@ namespace YARG.Themes
         public MeshRenderer EndCap;
         public bool Flat;
         public bool UseOpenAccent;
+        public float HeldEmission;
     }
 }
