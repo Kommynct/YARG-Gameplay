@@ -508,7 +508,7 @@ namespace YARG.Gameplay.Visuals
         {
             if (FolderHitEffect.Override)
             {
-                if (!ReducedEffects) FolderHitEffect.Play(FolderHitEffect.IsRingFlame ? RingFlameColor : _folderOpenColor, _folderBlock);
+                if (!ReducedEffects) FolderHitEffect.Play(FolderHitEffect.IsRingFlame ? RingFlameColor : _folderOpenColor, _folderBlock, open: true);
                 return;
             }
             ThemeBind.OpenHitEffect.Play();

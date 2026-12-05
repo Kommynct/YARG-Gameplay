@@ -5,29 +5,18 @@
   "effectsOnly": true,
   "hitEffect": {
     "model": "ring.obj",
-    "scale": [
-      1,
-      1,
-      1
-    ],
+    "texture": "embers.png",
     "offset": [
       0,
-      0.026,
+      0.009,
       0
     ],
-    "rotation": [
-      0,
-      0,
-      0
-    ],
-    "duration": 0.23,
-    "expand": 2.1,
-    "rise": 0.015,
-    "particles": 0,
-    "metallic": 0.0,
-    "smoothness": 0.32,
-    "emission": 1.8,
-    "disabled": false,
+    "duration": 0.19,
+    "expand": 1.09,
+    "rise": 0.007,
+    "emission": 0.8,
+    "fitReceptor": true,
+    "openOpacity": 0.62,
     "ringFlame": true
   }
 }

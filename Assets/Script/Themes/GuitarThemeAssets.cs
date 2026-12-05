@@ -100,6 +100,7 @@ namespace YARG.Themes
                 material.SetFloat("_SrcBlendAlpha", (float) BlendMode.Zero);
                 material.SetFloat("_DstBlendAlpha", (float) BlendMode.One);
                 material.SetFloat("_ZWrite", 0f);
+                if (texture != null) material.SetFloat("_Cull", (float) CullMode.Off);
                 material.SetOverrideTag("RenderType", "Transparent");
                 material.EnableKeyword("_SURFACE_TYPE_TRANSPARENT");
                 material.renderQueue = (int) RenderQueue.Transparent + 25;

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Generate Classic’s open-note assets and the built-in guitar theme manifests."""
 from pathlib import Path
-from math import cos, exp, pi, sin, tau
+from math import atan2, cos, exp, hypot, pi, sin, tau
 import hashlib
 import json
 import struct
@@ -50,14 +50,15 @@ class Obj:
             b = edge[(i + 1) % len(edge)]
             self.faces.append((slot, center, a if down else b, b if down else a))
 
-    def write(self, directory):
+    def write(self, directory, uvs=None):
         width = max(abs(x) for x, _, _ in self.vertices) or 1
         depth = max(abs(z) for _, _, z in self.vertices) or 1
-        output = ["# Original geometry for YARG's Classic Five-Fret theme",
-                  "o " + self.name]
+        description = "Classic Five-Fret theme" if uvs is None else "Ring Flames effect"
+        output = ["# Original geometry for YARG's " + description, "o " + self.name]
         output.extend(f"v {x:.6f} {y:.6f} {z:.6f}" for x, y, z in self.vertices)
-        output.extend(f"vt {0.5 + x / width / 2:.6f} {0.5 + z / depth / 2:.6f}"
-                      for x, _, z in self.vertices)
+        if uvs is None:
+            uvs = [(0.5 + x / width / 2, 0.5 + z / depth / 2) for x, _, z in self.vertices]
+        output.extend(f"vt {u:.6f} {v:.6f}" for u, v in uvs)
         slot = ""
         for material, *face in self.faces:
             if material != slot:
@@ -65,10 +66,6 @@ class Obj:
                 output.append("usemtl " + slot)
             output.append("f " + " ".join(f"{i}/{i}" for i in face))
         (directory / (self.name + ".obj")).write_text("\n".join(output) + "\n")
-
-
-def circle(radius, points=32):
-    return [(radius * cos(tau * i / points), radius * sin(tau * i / points)) for i in range(points)]
 
 
 def solid(name, footprint, profile, directory, bottom=True):
@@ -142,13 +139,77 @@ def texture(path, kind):
             tip_fade = smoothstep(u / 0.18)
             pixels.extend((shade, shade, shade, round(255 * opacity * tip_fade)))
 
+    write_png(path, size, size, 6 if ribbon else 0, pixels)
+
+
+def write_png(path, width, height, color_type, pixels):
     def chunk(kind, data):
         body = kind + data
         return struct.pack(">I", len(data)) + body + struct.pack(">I", zlib.crc32(body))
 
-    header = struct.pack(">IIBBBBB", size, size, 8, 6 if ribbon else 0, 0, 0, 0)
+    header = struct.pack(">IIBBBBB", width, height, 8, color_type, 0, 0, 0)
     path.write_bytes(b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", header) +
                      chunk(b"IDAT", zlib.compress(pixels, 9)) + chunk(b"IEND", b""))
+
+
+def ring_flame(folder):
+    # Two atlas regions share a material and draw call. The hot rim sits on the
+    # receptor plane, and a short curved strip curls up behind the back edge.
+    mesh = Obj("ring")
+    mesh.vertices.extend([(-0.188, 0, -0.188), (-0.188, 0, 0.188),
+                          (0.188, 0, 0.188), (0.188, 0, -0.188)])
+    mesh.faces.append(("color", 1, 2, 3, 4))
+    uvs = [(0.002, 0.002), (0.002, 0.998), (0.498, 0.998), (0.498, 0.002)]
+    for column in range(9):
+        u = column / 8
+        x = (2 * u - 1) * 0.155
+        curve = sin(pi * u)
+        mesh.vertices.extend([(x, 0.002, -0.046 - 0.072 * curve),
+                              (x, 0.106, -0.056 - 0.078 * curve)])
+        uvs.extend([(0.502 + 0.496 * u, 0.002), (0.502 + 0.496 * u, 0.998)])
+        if column > 0:
+            prior = 3 + 2 * column
+            mesh.faces.append(("color", prior, prior + 2, prior + 3, prior + 1))
+    mesh.write(folder, uvs)
+
+    size = 128
+    pixels = bytearray()
+    tongues = ((-.82, .38, .11, -.11), (-.56, .68, .142, .12), (-.27, .49, .145, -.13),
+               (-.03, .88, .17, .15), (.24, .58, .127, .10), (.51, .72, .13, -.10),
+               (.75, .39, .12, .13))
+    embers = ((-.51, .78, .024), (.13, .96, .020), (.53, .87, .025))
+    for row in range(size):
+        h = 1 - row / (size - 1)
+        pixels.append(0)
+        for col in range(size * 2):
+            x = 2 * (col % size) / (size - 1) - 1
+            if col < size:
+                z = 2 * h - 1
+                angle = atan2(z, x)
+                target = 0.786 + 0.017 * sin(7 * angle) + 0.012 * sin(13 * angle + 0.6)
+                distance = hypot(x, z) - target
+                heat = 0.66 + 0.27 * sin(5 * angle + 0.7) ** 2
+                core = exp(-(distance / 0.042) ** 2)
+                glow = exp(-(distance / 0.099) ** 2)
+                alpha = heat * (0.62 * core + 0.2 * glow)
+                light = 0.44 + 0.54 * core
+            else:
+                alpha = light = 0.0
+                for center, tip, width, lean in tongues:
+                    if h >= tip:
+                        continue
+                    t = h / tip
+                    cooling = sin(pi * t) ** 0.65
+                    bend = center + lean * t * t + 0.030 * sin(tau * t)
+                    root = exp(-((x - bend) / (width * (1 - 0.83 * t))) ** 2)
+                    alpha = max(alpha, 0.96 * root * cooling * (1 - 0.38 * t))
+                    light = max(light, (0.54 + 0.46 * root) * (1 - 0.30 * t))
+                for center, height, radius in embers:
+                    ember = exp(-((x - center) / radius) ** 2 - ((h - height) / (radius * 1.4)) ** 2)
+                    alpha = max(alpha, 0.44 * ember)
+                    light = max(light, 0.84 * ember)
+            pixels.extend((round(255 * light),) * 3 + (round(255 * alpha),))
+    write_png(folder / "embers.png", size * 2, size, 6, pixels)
 
 
 def main():
@@ -156,12 +217,11 @@ def main():
                          ("on-fire", "YARG on Fire")):
         manifest(folder, name, legacy_id(name))
 
-    ring = dict(model="ring.obj", scale=[1, 1, 1], offset=[0, 0.026, 0],
-                rotation=[0, 0, 0], duration=0.23, expand=2.1, rise=0.015,
-                particles=0, metallic=0.0, smoothness=0.32, emission=1.8, disabled=False)
-    rings = manifest("ring-flames", "Ring Flames", RINGS, effectsOnly=True, hitEffect=dict(ring, ringFlame=True))
-    solid("ring", circle, [(0.12, 0, "shadow"), (0.134, 0.008, "color"),
-          (0.113, 0.013, "hot"), (0.089, 0.008, "color"), (0.081, 0, "shadow")], rings, False)
+    ring = dict(model="ring.obj", texture="embers.png", offset=[0, 0.009, 0],
+                duration=0.19, expand=1.09, rise=0.007, emission=0.8,
+                fitReceptor=True, openOpacity=0.62, ringFlame=True)
+    rings = manifest("ring-flames", "Ring Flames", RINGS, effectsOnly=True, hitEffect=ring)
+    ring_flame(rings)
 
     # Use Circular's authored geometry, materials, alignment and effects.
     notes = {kind: {"scale": [size, size, size]}
