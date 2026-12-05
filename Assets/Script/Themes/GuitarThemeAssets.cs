@@ -84,6 +84,7 @@ namespace YARG.Themes
             {
                 "outline" => new Color(0.025f, 0.025f, 0.032f),
                 "highlight" or "glow" => new Color(0.95f, 0.97f, 1f),
+                "openGlow" => new Color(1f, 0.98f, 0.86f),
                 _ => Color.white
             };
             if (texture != null)
@@ -110,6 +111,7 @@ namespace YARG.Themes
             {
                 material.EnableKeyword("_EMISSION_ENABLED");
                 if (slot == "glow") material.SetColor("_EmissionColor", new Color(0.84f, 0.79f, 0.54f));
+                if (slot == "openGlow") material.SetColor("_EmissionColor", new Color(1.35f, 1.20f, 0.85f));
             }
 
             _materials.Add(key, material);
@@ -137,7 +139,7 @@ namespace YARG.Themes
                 string slot = asset.Slots[i];
                 materials[i] = isRingFlame
                     ? Material(shader, texture, "ring flame", 0f, 0f)
-                    : Material(shader, slot is "color" or "fret" ? texture : null, slot, metallic, smoothness);
+                    : Material(shader, slot is "color" or "fret" or "openAccent" ? texture : null, slot, metallic, smoothness);
             }
             renderer.sharedMaterials = materials;
             renderer.shadowCastingMode = ShadowCastingMode.Off;

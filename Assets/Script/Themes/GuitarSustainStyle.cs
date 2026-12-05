@@ -11,5 +11,6 @@ namespace YARG.Themes
         public Texture2D Texture;
         public MeshRenderer EndCap;
         public bool Flat;
+        public bool UseOpenAccent;
     }
 }
