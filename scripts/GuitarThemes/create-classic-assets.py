@@ -1,10 +1,12 @@
 #!/usr/bin/env python3
-"""Generate the built-in guitar theme manifests and Ring Flames mesh."""
+"""Generate Classic’s open-note assets and the built-in guitar theme manifests."""
 from pathlib import Path
-from math import cos, sin, tau
+from math import cos, exp, pi, sin, tau
 import hashlib
 import json
+import struct
 import uuid
+import zlib
 
 
 ROOT = Path(__file__).resolve().parents[2] / "Assets/StreamingAssets/GuitarThemes"
@@ -85,6 +87,52 @@ def solid(name, footprint, profile, directory, bottom=True):
     model.write(directory)
 
 
+def open_note(name, folder, hopo, star_power):
+    rail = "power" if star_power else "metal"
+    # Keep a low separate rim and recess the color channel between its edges.
+    # The HOPO lip is both brighter and wider than the strum lip at distance.
+    profile = [(0.050, 0.009, rail), (0.060, 0.016, rail),
+               (0.061, 0.024, rail), (0.055, 0.035, "outline"),
+               (0.042, 0.038, "highlight"), (0.036, 0.034, "color")]
+    if hopo:
+        profile = [(0.060, 0.009, rail), (0.079, 0.016, rail),
+                   (0.080, 0.025, rail), (0.075, 0.037, "color"),
+                   (0.056, 0.049, "openGlow"), (0.034, 0.047, "openGlow"),
+                   (0.023, 0.037, "openAccent")]
+
+    def footprint(radius):
+        return [(side * 0.884 + 1.23 * radius * cos(angle), radius * sin(angle))
+                for side, start in ((1, -pi / 2), (-1, pi / 2))
+                for angle in (start + pi * step / 8 for step in range(9))]
+
+    solid(name, footprint, profile, folder)
+
+
+def open_texture(path, sustain=False):
+    size = 64
+    pixels = bytearray()
+    for y in range(size):
+        v = 2 * y / (size - 1) - 1
+        pixels.append(0)
+        if sustain:
+            edge_light = exp(-((abs(v) - 0.76) / 0.13) ** 2)
+            fade = min(1, (1 - abs(v)) * 9)
+            shade = round(255 * (0.44 + 0.42 * edge_light))
+            alpha = round(255 * (0.25 + 0.40 * edge_light) * fade)
+            pixels.extend((shade, shade, shade, alpha) * size)
+        else:
+            shade = round(255 * (0.58 + 0.36 * exp(-((v - 0.30) / 0.33) ** 2)))
+            pixels.extend([shade] * size)
+
+    def chunk(kind, data):
+        body = kind + data
+        return struct.pack(">I", len(data)) + body + struct.pack(">I", zlib.crc32(body))
+
+    header = struct.pack(">IIBBBBB", size, size, 8, 6 if sustain else 0, 0, 0, 0)
+    path.write_bytes(b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", header) +
+                     chunk(b"IDAT", zlib.compress(pixels, 9)) + chunk(b"IEND", b""))
+
+
 def main():
     for folder, name in (("rectangular", "Rectangular"), ("circular", "Circular (Beta)"),
                          ("on-fire", "YARG on Fire")):
@@ -100,9 +148,20 @@ def main():
     # Use Circular's authored geometry, materials, alignment and effects.
     notes = {kind: {"scale": [size, size, size]}
              for kind, size in (("normal", 1.06), ("hopo", 1.06), ("tap", 1.02))}
-    manifest("classic-five-fret", "Classic Five-Fret", CLASSIC,
-             extends=legacy_id("Circular (Beta)"), notes=notes, starPowerNotes=notes,
-             sustain={"width": 0.14})
+    power_notes = notes.copy()
+    for key, name in (("open", "open-strum"), ("openHopo", "open-hopo")):
+        notes[key] = dict(model=name + ".obj", texture="open-channel.png",
+                          metallic=0.06, smoothness=0.62, emission=0.26)
+        power_notes[key] = dict(notes[key], model=name + "-power.obj")
+    classic = manifest("classic-five-fret", "Classic Five-Fret", CLASSIC,
+                       extends=legacy_id("Circular (Beta)"), notes=notes, starPowerNotes=power_notes,
+                       sustain={"width": 0.14},
+                       openSustain=dict(width=1.14, height=0.007, texture="open-sustain.png", useOpenAccent=True))
+    for hopo, name in ((False, "open-strum"), (True, "open-hopo")):
+        open_note(name, classic, hopo, False)
+        open_note(name + "-power", classic, hopo, True)
+    open_texture(classic / "open-channel.png")
+    open_texture(classic / "open-sustain.png", sustain=True)
 
     manifest("classic-accessible", "Classic Five-Fret High Contrast",
              "954e5414-6c16-4bd4-9c7a-7f1268eafe73", extends=CLASSIC,

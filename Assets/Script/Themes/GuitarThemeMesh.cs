@@ -70,7 +70,7 @@ namespace YARG.Themes
                     case "usemtl" when fields.Length == 2:
                         slot = fields[1] switch
                         {
-                            "outline" or "highlight" or "metal" or "inner" or "shadow" or "glow" or "fret" or "power" or "hot" or "tapStrip" => fields[1],
+                            "outline" or "highlight" or "metal" or "inner" or "shadow" or "glow" or "fret" or "power" or "hot" or "tapStrip" or "openAccent" or "openGlow" => fields[1],
                             _ => "color"
                         };
                         break;

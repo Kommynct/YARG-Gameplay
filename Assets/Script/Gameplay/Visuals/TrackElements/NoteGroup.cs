@@ -70,6 +70,7 @@ namespace YARG.Gameplay.Visuals
         private MaterialPropertyBlock _folderProperties;
         private Color _folderColor;
         private Color _folderBaseColor;
+        private Color _folderAccentColor;
         private Color _folderMetal;
         private bool _folderColorSet;
         private bool _folderMetalSet;
@@ -112,15 +113,18 @@ namespace YARG.Gameplay.Visuals
             }
         }
 
-        public void SetColorWithEmission(Color color, Color colorNoStarPower)
+        public void SetColorWithEmission(Color color, Color colorNoStarPower, Color? openAccent = null)
         {
             if (_folderStyle != null)
             {
-                if (_folderColorSet && _folderColor.Equals(color) && _folderBaseColor.Equals(colorNoStarPower))
+                var accent = openAccent ?? color;
+                if (_folderColorSet && _folderColor.Equals(color) && _folderBaseColor.Equals(colorNoStarPower)
+                    && _folderAccentColor.Equals(accent))
                     return;
 
                 _folderColor = color;
                 _folderBaseColor = colorNoStarPower;
+                _folderAccentColor = accent;
                 _folderColorSet = true;
                 var slots = _folderStyle.Slots;
                 for (int i = 0; i < slots.Length; i++)
@@ -136,6 +140,9 @@ namespace YARG.Gameplay.Visuals
                         case "color":
                         case "inner":
                             ApplyFolderColor(i, color, _folderStyle.Emission);
+                            break;
+                        case "openAccent":
+                            ApplyFolderColor(i, accent, _folderStyle.Emission);
                             break;
                         case "shadow":
                             ApplyFolderColor(i, color * 0.38f, 0f);
