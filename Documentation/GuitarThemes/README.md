@@ -77,6 +77,10 @@ Use the normal sustain or open sustain object with the following properties. The
 | `height` | Height above the track, 0–0.1 units |
 | `crown` | Extra height at the center of the ribbon cross section, 0–0.04 units |
 | `texture` | PNG ribbon map. U follows length and V spans width |
+| `headInset` | Clearance behind an incoming head, 0–0.25 units. The held ribbon starts at the strikeline. Defaults to 0 |
+| `tailWidthRatio` | Width at the far end as a fraction of the starting width, 0.1–1. Defaults to 1 |
+| `normalizeTexture` | Map U from 0 at the tail to 1 at the original head, regardless of sustain length. Defaults to false |
+| `useRibbonMaterial` | Use the full-width sustain shader for a textured lane ribbon. This shader does not animate whammy. Defaults to false |
 | `endCap` | OBJ for the far end of the sustain |
 | `endCapScale` | Cap size multiplier, 0.02–5 |
 | `heldEmission` | Brightness multiplier while held, 0–3. Defaults to 3 |

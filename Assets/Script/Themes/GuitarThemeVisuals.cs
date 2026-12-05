@@ -12,6 +12,7 @@ namespace YARG.Themes
         private readonly Transform _parent;
         private readonly GuitarThemeAssets _assets;
         private readonly Shader _lit;
+        private readonly Shader _ribbonShader;
         private Shader _ringFlame;
 
         internal GuitarThemeVisuals(Transform parent, GuitarThemeAssets assets)
@@ -19,6 +20,7 @@ namespace YARG.Themes
             _parent = parent;
             _assets = assets;
             _lit = Shader.Find("Shader Graphs/YargLit");
+            _ribbonShader = Shader.Find("Shader Graphs/SustainLine_Full");
         }
 
         internal void OverrideNotes(Dictionary<ThemeNoteType, GameObject> models, bool starPower,
@@ -201,7 +203,8 @@ namespace YARG.Themes
             if (_lit == null) return;
             var presets = CustomContentManager.ThemePresets;
             var chain = presets.GetGuitarTheme(presets.GetComponentPreset(selected, "sustains")).Chain;
-            ConfigureSustain(element.NormalSustain, new GuitarThemeProperties(chain, "sustain"));
+            ConfigureSustain(element.NormalSustain, new GuitarThemeProperties(chain, "sustain"),
+                element.OpenSustain.SustainMaterial);
             ConfigureSustain(element.OpenSustain, new GuitarThemeProperties(chain, "openSustain"));
         }
 
@@ -216,12 +219,13 @@ namespace YARG.Themes
             container.SetActive(false);
             container.transform.SetParent(parent, false);
             var line = container.AddComponent<SustainLine>();
-            line.SetPreviewMaterial(_assets.Material(_lit, null, "color", 0, 0.42f));
+            var previewShader = properties.Bool("useRibbonMaterial") ? _ribbonShader ?? _lit : _lit;
+            line.SetPreviewMaterial(_assets.Material(previewShader, null, "color", 0, 0.42f));
             ConfigureSustain(line, properties);
             return line;
         }
 
-        private void ConfigureSustain(SustainLine line, GuitarThemeProperties properties)
+        private void ConfigureSustain(SustainLine line, GuitarThemeProperties properties, Material ribbonMaterial = null)
         {
             if (properties.IsEmpty) return;
             var texture = properties.Texture(_assets);
@@ -236,10 +240,14 @@ namespace YARG.Themes
             style.Height = height;
             style.Crown = properties.Number("crown", 0f, 0f, 0.04f);
             style.Texture = texture;
+            if (properties.Bool("useRibbonMaterial")) style.RibbonMaterial = ribbonMaterial;
             style.EndCap = capRenderer;
             style.Flat = properties.Bool("flat");
             style.UseOpenAccent = properties.Bool("useOpenAccent");
             style.HeldEmission = properties.Number("heldEmission", 3f, 0f, 3f);
+            style.HeadInset = properties.Number("headInset", 0f, 0f, 0.25f);
+            style.TailWidthRatio = properties.Number("tailWidthRatio", 1f, 0.1f, 1f);
+            style.NormalizeTexture = properties.Bool("normalizeTexture");
         }
 
         private MeshRenderer AddModel(Transform parent, string name, GuitarThemeMesh asset,

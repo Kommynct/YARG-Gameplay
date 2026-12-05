@@ -217,11 +217,10 @@ namespace YARG.Settings.Preview
                 ? (NoteRef.ForceMiss ? color : colorProfile.FiveFretGuitar.OpenNote.ToUnityColor())
                 : (Color?) null;
             _currentNoteGroup.SetColorWithEmission(color, baseColor, openAccent);
-            _previewColor = color;
+            _previewColor = _activeSustain != null && _activeSustain.UsesOpenAccent ? openAccent ?? color : color;
             if (_activeSustain != null)
             {
-                _activeSustain.SetState(_triggeredHit ? SustainState.Hitting : SustainState.Waiting,
-                    _activeSustain.UsesOpenAccent ? openAccent ?? color : color);
+                _activeSustain.SetState(_triggeredHit ? SustainState.Hitting : SustainState.Waiting, _previewColor);
             }
 
             // Six-fret note models share materials with the barre models, so
