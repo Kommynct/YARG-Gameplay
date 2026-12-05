@@ -29,7 +29,13 @@ namespace YARG.Menu.Settings
                     if (action == nameof(DeletePreset) && preset is { DefaultPreset: true })
                         button.DisableButton();
                     if (action == nameof(ImportPreset) && tab.SelectedContent is ThemePresetContainer)
+                    {
                         button.Text.text = "Open Folder";
+                        button.Text.textWrappingMode = TMPro.TextWrappingModes.NoWrap;
+                        button.Text.fontSizeMax = button.Text.fontSize;
+                        button.Text.fontSizeMin = 14;
+                        button.Text.enableAutoSizing = true;
+                    }
                 }
             }
         }
