@@ -84,6 +84,7 @@
     "width": 1.14,
     "height": 0.007,
     "texture": "open-sustain.png",
-    "useOpenAccent": true
+    "useOpenAccent": true,
+    "heldEmission": 1.22
   }
 }

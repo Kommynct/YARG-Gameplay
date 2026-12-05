@@ -237,7 +237,7 @@ namespace YARG.Gameplay.Visuals
             if (_folderLineProperties != null)
             {
                 if (state == SustainState.Missed) color = MissedNoteColor;
-                float emission = state == SustainState.Hitting ? 3f : state == SustainState.Missed ? 0.4f : 1f;
+                float emission = state == SustainState.Hitting ? _folderStyle.HeldEmission : state == SustainState.Missed ? 0.4f : 1f;
                 _folderLineProperties.SetColor(BaseColor, color);
                 _folderLineProperties.SetColor(LegacyColor, color);
                 _folderLineProperties.SetColor(EmissionColor, color * emission);
