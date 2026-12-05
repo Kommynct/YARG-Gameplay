@@ -238,6 +238,7 @@ namespace YARG.Themes
             style.Texture = texture;
             style.EndCap = capRenderer;
             style.Flat = properties.Bool("flat");
+            style.UseOpenAccent = properties.Bool("useOpenAccent");
         }
 
         private MeshRenderer AddModel(Transform parent, string name, GuitarThemeMesh asset,
