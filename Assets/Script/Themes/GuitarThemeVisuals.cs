@@ -137,6 +137,7 @@ namespace YARG.Themes
             {
                 renderer = AddModel(fret.transform, activation ? "Theme activation" : "Theme hit", asset,
                     properties, isRingFlame ? GetRingFlameShader(stockFret) : null);
+                if (properties.Bool("fitReceptor")) FitEffectToReceptor(fret, renderer);
                 renderer.gameObject.SetActive(false);
             }
 
@@ -150,6 +151,7 @@ namespace YARG.Themes
                 Expand = properties.Number("expand", 1.6f, 1f, 4f),
                 Rise = properties.Number("rise", 0.025f, 0f, 0.25f),
                 Emission = properties.Number("emission", 0.8f, 0f, 2f),
+                OpenOpacity = properties.Number("openOpacity", 1f, 0f, 1f),
                 Slots = asset?.Slots
             };
             int particleCount = (int) properties.Number("particles", 0f, 0f, 32f);
@@ -183,6 +185,50 @@ namespace YARG.Themes
             }
             if (activation) fret.FolderActivationEffect = effect;
             else fret.FolderHitEffect = effect;
+        }
+
+        private static void FitEffectToReceptor(Fret fret, MeshRenderer effect)
+        {
+            // Read the visible, resting receptor in fret-local space. It can come from
+            // a stock prefab or a separately selected folder theme.
+            Bounds bounds = default;
+            bool hasBounds = false;
+            foreach (var model in fret.GetComponentsInChildren<MeshRenderer>(true))
+            {
+                if (!model.enabled || model == effect || model == fret.FolderPressedFret ||
+                    !model.gameObject.activeSelf || model.GetComponentInParent<YARG.Helpers.Authoring.EffectGroup>() != null)
+                {
+                    continue;
+                }
+
+                var toFret = fret.transform.worldToLocalMatrix * model.transform.localToWorldMatrix;
+                var local = model.localBounds;
+                for (int i = 0; i < 8; i++)
+                {
+                    var corner = new Vector3((i & 1) == 0 ? local.min.x : local.max.x,
+                        (i & 2) == 0 ? local.min.y : local.max.y,
+                        (i & 4) == 0 ? local.min.z : local.max.z);
+                    var point = toFret.MultiplyPoint3x4(corner);
+                    if (hasBounds)
+                    {
+                        bounds.Encapsulate(point);
+                    }
+                    else
+                    {
+                        bounds = new Bounds(point, Vector3.zero);
+                        hasBounds = true;
+                    }
+                }
+            }
+
+            if (!hasBounds || bounds.size.x <= 0f || bounds.size.z <= 0f) return;
+
+            const float authoredReceptorDiameter = 0.30f;
+            var fit = new Vector3(bounds.size.x / authoredReceptorDiameter, 1f,
+                bounds.size.z / authoredReceptorDiameter);
+            var contact = new Vector3(bounds.center.x, bounds.max.y, bounds.center.z);
+            effect.transform.localScale = Vector3.Scale(effect.transform.localScale, fit);
+            effect.transform.localPosition += contact;
         }
 
         private Shader GetRingFlameShader(GameObject stockFret)
