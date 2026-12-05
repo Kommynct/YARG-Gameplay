@@ -89,11 +89,12 @@ def solid(name, footprint, profile, directory, bottom=True):
 
 def open_note(name, folder, hopo, star_power):
     rail = "power" if star_power else "metal"
+    channel = "openAccent" if star_power else "color"
     # Keep a low separate rim and recess the color channel between its edges.
     # The HOPO lip is both brighter and wider than the strum lip at distance.
     profile = [(0.050, 0.009, rail), (0.060, 0.016, rail),
                (0.061, 0.024, rail), (0.055, 0.035, "outline"),
-               (0.042, 0.038, "highlight"), (0.036, 0.034, "color")]
+               (0.042, 0.038, "highlight"), (0.036, 0.034, channel)]
     if hopo:
         profile = [(0.060, 0.009, rail), (0.079, 0.016, rail),
                    (0.080, 0.025, rail), (0.075, 0.037, "color"),
@@ -118,7 +119,7 @@ def open_texture(path, sustain=False):
             edge_light = exp(-((abs(v) - 0.76) / 0.13) ** 2)
             fade = min(1, (1 - abs(v)) * 9)
             shade = round(255 * (0.44 + 0.42 * edge_light))
-            alpha = round(255 * (0.25 + 0.40 * edge_light) * fade)
+            alpha = round(255 * (0.18 + 0.34 * edge_light) * fade)
             pixels.extend((shade, shade, shade, alpha) * size)
         else:
             shade = round(255 * (0.58 + 0.36 * exp(-((v - 0.30) / 0.33) ** 2)))
