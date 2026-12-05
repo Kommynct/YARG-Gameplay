@@ -212,9 +212,8 @@ namespace YARG.Gameplay.Visuals
 
             // Fullwidth Open HOPO/Tap notes use a dedicated color (the prefab's
             // EmissionAddition: 1 washes to white by default)
-            if (!Player.UsingOpenLane &&
-                NoteRef.Fret is (int) FiveFretGuitarFret.Open &&
-                NoteRef.Type is GuitarNoteType.Hopo or GuitarNoteType.Tap)
+            bool fullWidthOpen = !Player.UsingOpenLane && NoteRef.Fret is (int) FiveFretGuitarFret.Open;
+            if (fullWidthOpen && NoteRef.Type is (GuitarNoteType.Hopo or GuitarNoteType.Tap))
             {
                 colorNoStarPower = colors.OpenHopoNote;
                 color = IsStarPowerVisible ? colors.OpenHopoNoteStarPower : colorNoStarPower;
@@ -233,10 +232,14 @@ namespace YARG.Gameplay.Visuals
                 if (NoteGroup.UsesFolderModel) colorNoStarPower = color;
             }
 
+            var openAccent = fullWidthOpen
+                ? (NoteRef.WasMissed ? colors.Miss : colors.OpenNote).ToUnityColor()
+                : (Color?) null;
+
             // Set the note color if not hidden
             if (!NoteRef.WasHit)
             {
-                NoteGroup.SetColorWithEmission(color.ToUnityColor(), colorNoStarPower.ToUnityColor());
+                NoteGroup.SetColorWithEmission(color.ToUnityColor(), colorNoStarPower.ToUnityColor(), openAccent);
 
                 // Set the metal color
                 NoteGroup.SetMetalColor(colors.GetMetalColor(IsStarPowerVisible).ToUnityColor());
@@ -245,7 +248,8 @@ namespace YARG.Gameplay.Visuals
             // The rest of this method is for sustain only
             if (!NoteRef.IsSustain) return;
 
-            _sustainLine.SetState(SustainState, color.ToUnityColor());
+            var sustainColor = _sustainLine.UsesOpenAccent && openAccent.HasValue ? openAccent.Value : color.ToUnityColor();
+            _sustainLine.SetState(SustainState, sustainColor);
         }
 
         protected override void HideElement()

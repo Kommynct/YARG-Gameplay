@@ -212,11 +212,16 @@ namespace YARG.Settings.Preview
             if (useStarPower && !NoteRef.ForceMiss && NoteRef.NoteType == ThemeNoteType.OpenHOPO &&
                 FakeTrackPlayer.SelectedGameMode == GameMode.FiveFretGuitar)
                 baseColor = colorProfile.FiveFretGuitar.OpenHopoNote.ToUnityColor();
-            _currentNoteGroup.SetColorWithEmission(color, baseColor);
+            var openAccent = FakeTrackPlayer.SelectedGameMode == GameMode.FiveFretGuitar &&
+                ThemeManager.IsOpenNote(NoteRef.NoteType)
+                ? (NoteRef.ForceMiss ? color : colorProfile.FiveFretGuitar.OpenNote.ToUnityColor())
+                : (Color?) null;
+            _currentNoteGroup.SetColorWithEmission(color, baseColor, openAccent);
             _previewColor = color;
             if (_activeSustain != null)
             {
-                _activeSustain.SetState(_triggeredHit ? SustainState.Hitting : SustainState.Waiting, color);
+                _activeSustain.SetState(_triggeredHit ? SustainState.Hitting : SustainState.Waiting,
+                    _activeSustain.UsesOpenAccent ? openAccent ?? color : color);
             }
 
             // Six-fret note models share materials with the barre models, so

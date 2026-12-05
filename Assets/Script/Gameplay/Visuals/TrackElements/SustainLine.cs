@@ -31,6 +31,7 @@ namespace YARG.Gameplay.Visuals
         private bool _setShaderProperties = true;
 
         private GuitarSustainStyle _folderStyle;
+        internal bool UsesOpenAccent => _folderStyle != null && _folderStyle.UseOpenAccent;
         private static readonly int BaseColor = Shader.PropertyToID("_BaseColor");
         private static readonly int LegacyColor = Shader.PropertyToID("_Color");
         private static readonly int MainTexture = Shader.PropertyToID("_MainTex");

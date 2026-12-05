@@ -24,6 +24,20 @@
         1.02,
         1.02
       ]
+    },
+    "open": {
+      "model": "open-strum.obj",
+      "texture": "open-channel.png",
+      "metallic": 0.06,
+      "smoothness": 0.62,
+      "emission": 0.26
+    },
+    "openHopo": {
+      "model": "open-hopo.obj",
+      "texture": "open-channel.png",
+      "metallic": 0.06,
+      "smoothness": 0.62,
+      "emission": 0.26
     }
   },
   "starPowerNotes": {
@@ -47,9 +61,29 @@
         1.02,
         1.02
       ]
+    },
+    "open": {
+      "model": "open-strum-power.obj",
+      "texture": "open-channel.png",
+      "metallic": 0.06,
+      "smoothness": 0.62,
+      "emission": 0.26
+    },
+    "openHopo": {
+      "model": "open-hopo-power.obj",
+      "texture": "open-channel.png",
+      "metallic": 0.06,
+      "smoothness": 0.62,
+      "emission": 0.26
     }
   },
   "sustain": {
     "width": 0.14
+  },
+  "openSustain": {
+    "width": 1.14,
+    "height": 0.007,
+    "texture": "open-sustain.png",
+    "useOpenAccent": true
   }
 }

@@ -57,6 +57,7 @@ Use `normal`, `hopo`, `tap`, `open`, `openHopo`, and `wildcard` as keys under `n
 The five-fret track is 2 units wide and each lane is usually 0.4 units wide. Put the mesh origin on the highway beneath the centre of the gem, with positive Y up. YARG converts OBJ's right-handed coordinates by reflecting Z. Export triangulated or convex polygonal faces with optional UVs and normals. Keep meshes below 8,192 positions and 12,000 triangles. YARG reads standard OBJ vertex, UV, normal, face and material assignment records. An OBJ can use these material names to identify surfaces:
 
 - `color` uses the current note state color, including star power when applicable. Any unrecognized material name uses this slot.
+- `openAccent` uses the profile’s open-strum color as an accent on full-width open notes. `openGlow` provides a luminous rim.
 - `fret` uses the ordinary note color and `power` uses the current star power color with a brighter emission.
 - `metal` uses the profile's appropriate normal or star power metal color on gems.
 - `inner` uses the profile's inner fret color on receivers. On gems it uses the current note color.
@@ -78,6 +79,7 @@ Use the normal sustain or open sustain object with the following properties. The
 | `texture` | PNG ribbon map. U follows length and V spans width |
 | `endCap` | OBJ for the far end of the sustain |
 | `endCapScale` | Cap size multiplier, 0.02–5 |
+| `useOpenAccent` | On open sustains, use the profile’s open-strum color for the ribbon |
 | `flat` | `true` to disable whammy deformation of the trail |
 
 ### Effects
@@ -96,7 +98,7 @@ A burst accepts `model`, `texture`, the transforms and material properties liste
 
 ## Examples and compatibility
 
-- [Classic Five-Fret](../../Assets/StreamingAssets/GuitarThemes/classic-five-fret/theme.json) uses Circular’s note and fret geometry and adjusts gem size and sustain width. [Ring Flames](../../Assets/StreamingAssets/GuitarThemes/ring-flames/theme.json) defines a separately selectable hit effect.
+- [Classic Five-Fret](../../Assets/StreamingAssets/GuitarThemes/classic-five-fret/theme.json) uses Circular’s fret and fretted-note geometry. Its open bars have original strum and HOPO models, separate star-power rims, and a translucent open-sustain ribbon. [Ring Flames](../../Assets/StreamingAssets/GuitarThemes/ring-flames/theme.json) defines a separately selectable hit effect.
 - [High Contrast](../../Assets/StreamingAssets/GuitarThemes/classic-accessible/theme.json) demonstrates partial overrides and reduced effects. Copy a built-in theme in the preset screen to create an editable child.
 - Rectangular, Circular and YARG on Fire have folder identities with their existing preset IDs. Their existing authored Unity mesh, material, and animation assets provide the compatibility base. Legacy `.yargtheme` bundles continue to use YARG's original bundle support. Use the folder format to author and distribute new themes.
 - Folder ZIPs accept ordinary files at the archive root, up to 64 files, 4 MiB per file, and 32 MiB decompressed in total. Only JSON manifests, OBJ meshes and PNG maps are read by this loader. Missing or invalid files fall back to available base assets. Linked files, traversal paths, duplicate archive entries and script or shader files are rejected.
