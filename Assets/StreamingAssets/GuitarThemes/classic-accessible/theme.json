@@ -6,27 +6,21 @@
   "notes": {
     "normal": {
       "scale": [
-        1.07,
-        1.05,
-        1.02
+        1.16,
+        1.16,
+        1.16
       ]
-    },
-    "hopo": {
-      "emission": 0.38
     },
     "tap": {
       "scale": [
-        0.89,
-        1,
-        1.03
+        0.91,
+        0.91,
+        0.91
       ]
-    },
-    "openHopo": {
-      "emission": 0.38
     }
   },
   "sustain": {
-    "width": 0.164
+    "width": 0.2
   },
   "hitEffect": {
     "disabled": true
