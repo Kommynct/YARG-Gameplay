@@ -3,6 +3,7 @@ using TMPro;
 using UnityEngine;
 using YARG.Core.Game;
 using YARG.Settings.Metadata;
+using YARG.Settings.Customization;
 using YARG.Themes;
 
 namespace YARG.Menu.Settings
@@ -15,11 +16,32 @@ namespace YARG.Menu.Settings
         private List<BasePreset> _presetsByIndex;
 
         private PresetsTab _tab;
+        private int _themeRevision;
 
         public void Initialize(PresetsTab tab)
         {
             _tab = tab;
+            RebuildOptions();
+        }
 
+        private void Update()
+        {
+            if (_tab?.SelectedContent is ThemePresetContainer themes &&
+                _themeRevision != themes.Revision && !_dropdown.IsExpanded)
+            {
+                if (_tab.SelectedPreset == null)
+                {
+                    _tab.ResetSelectedPreset();
+                    SettingsMenu.Instance.Refresh();
+                    return;
+                }
+                RebuildOptions();
+            }
+        }
+
+        private void RebuildOptions()
+        {
+            if (_tab.SelectedContent is ThemePresetContainer themes) _themeRevision = themes.Revision;
             _dropdown.options.Clear();
 
             // Add the defaults
