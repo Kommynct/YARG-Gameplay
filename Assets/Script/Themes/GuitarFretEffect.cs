@@ -19,6 +19,7 @@ namespace YARG.Themes
         public float Expand;
         public float Rise;
         public float Emission;
+        public float OpenOpacity;
         public string[] Slots;
 
         private Vector3 _scale;
@@ -35,9 +36,10 @@ namespace YARG.Themes
             Renderer.gameObject.SetActive(false);
         }
 
-        public void Play(Color color, MaterialPropertyBlock block)
+        public void Play(Color color, MaterialPropertyBlock block, bool open = false)
         {
             if (Disabled || Renderer == null) return;
+            if (open) color.a *= OpenOpacity;
             _startedAt = Time.time;
             _color = color;
             _visible = true;
