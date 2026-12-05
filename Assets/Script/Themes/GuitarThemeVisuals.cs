@@ -62,7 +62,9 @@ namespace YARG.Themes
 
                     var model = UnityEngine.Object.Instantiate(fallback, root.transform);
                     model.transform.localScale = Vector3.Scale(model.transform.localScale, scale);
-                    model.transform.localPosition += offset;
+                    // NoteGroup normally clears the model's authoring position.
+                    // With a wrapper, clear it on the nested model here.
+                    model.transform.localPosition = offset;
                     model.transform.localRotation *= Quaternion.Euler(rotation);
                     // Keep the serialized ThemeNote on the root used by NoteGroup.
                     var fallbackStyle = model.GetComponent<GuitarNoteStyle>();
