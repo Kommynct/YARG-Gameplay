@@ -1,5 +1,4 @@
 ﻿using System.IO;
-using Cysharp.Threading.Tasks;
 using UnityEngine;
 using YARG.Helpers;
 using YARG.Localization;
@@ -22,18 +21,15 @@ namespace YARG.Menu.Settings
             // Disable the delete button for default (OOTB) presets — they
             // can't be deleted, so the button should look and act disabled.
             var preset = tab.SelectedPreset;
-            if (preset is { DefaultPreset: true })
+            foreach (var button in GetComponentsInChildren<ColoredButton>())
             {
-                foreach (var button in GetComponentsInChildren<ColoredButton>())
+                for (int i = 0; i < button.OnClick.GetPersistentEventCount(); i++)
                 {
-                    for (int i = 0; i < button.OnClick.GetPersistentEventCount(); i++)
-                    {
-                        if (button.OnClick.GetPersistentMethodName(i) == nameof(DeletePreset))
-                        {
-                            button.DisableButton();
-                            break;
-                        }
-                    }
+                    var action = button.OnClick.GetPersistentMethodName(i);
+                    if (action == nameof(DeletePreset) && preset is { DefaultPreset: true })
+                        button.DisableButton();
+                    if (action == nameof(ImportPreset) && tab.SelectedContent is ThemePresetContainer)
+                        button.Text.text = "Open Folder";
                 }
             }
         }
@@ -92,13 +88,18 @@ namespace YARG.Menu.Settings
 
         public void ImportPreset()
         {
-            FileExplorerHelper.OpenChooseFile(null, _tab.SelectedContent is ThemePresetContainer ? "zip" : "preset", path =>
+            if (_tab.SelectedContent is ThemePresetContainer themes)
+            {
+                FileExplorerHelper.OpenFolder(themes.FullContentDirectory);
+                return;
+            }
+
+            FileExplorerHelper.OpenChooseFile(null, "preset", path =>
             {
                 var preset = _tab.SelectedContent.ImportPreset(path);
                 if (preset is null) return;
 
-                if (preset is not ThemePreset { EffectsOnly: true })
-                    _tab.SelectedPreset = preset;
+                _tab.SelectedPreset = preset;
 
                 SettingsMenu.Instance.Refresh();
             });
