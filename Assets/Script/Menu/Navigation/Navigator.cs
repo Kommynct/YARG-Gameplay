@@ -3,6 +3,8 @@ using System.Collections.Generic;
 using System.Linq;
 using Cysharp.Threading.Tasks;
 using TMPro;
+using UnityEngine.InputSystem;
+using YARG.Core;
 using UnityEngine;
 using UnityEngine.EventSystems;
 using YARG.Core.Input;
@@ -175,6 +177,45 @@ namespace YARG.Menu.Navigation
         }
         private readonly Stack<NavigationScheme> _schemeStack = new();
 
+        private readonly struct SearchTarget
+        {
+            public readonly TMP_InputField Field;
+            public readonly Action Clear;
+            public readonly Func<bool> HasQuery;
+
+            public SearchTarget(TMP_InputField field, Action clear, Func<bool> hasQuery)
+            {
+                Field = field;
+                Clear = clear;
+                HasQuery = hasQuery;
+            }
+        }
+
+        private static readonly List<SearchTarget> SearchTargets = new();
+        private Keyboard _textKeyboard;
+        private TMP_InputField _pendingSearchFocus;
+        private bool _selectAllSearchText;
+        private Key _heldDesktopDirection = Key.None;
+        private double _nextDesktopRepeat;
+
+        public static void RegisterSearchField(TMP_InputField field, Action clear, Func<bool> hasQuery)
+        {
+            if (field == null) return;
+            field.restoreOriginalTextOnEscape = false;
+            UnregisterSearchField(field);
+            SearchTargets.Add(new SearchTarget(field, clear, hasQuery));
+        }
+
+        public static void UnregisterSearchField(TMP_InputField field)
+        {
+            SearchTargets.RemoveAll(target => target.Field == null || target.Field == field);
+        }
+
+        private static bool IsRegisteredSearchField(TMP_InputField field)
+        {
+            return field != null && SearchTargets.Exists(target => target.Field == field);
+        }
+
         private void SetDisableMenuInputs(bool value)
         {
             if (_disableMenuInputs == value) return;
@@ -231,11 +272,21 @@ namespace YARG.Menu.Navigation
         private void Start()
         {
             InputManager.MenuInput += ProcessInput;
+            UpdateDesktopKeyboardListener();
             UpdateHelpBar().Forget();
+        }
+
+        protected override void SingletonDestroy()
+        {
+            InputManager.MenuInput -= ProcessInput;
+            if (_textKeyboard != null)
+                _textKeyboard.onTextInput -= OnDesktopTextInput;
+            SearchTargets.Clear();
         }
 
         private void Update()
         {
+            UpdateDesktopKeyboard();
             if (ShouldBlockInputs())
             {
                 ClearTrackedInputs();
@@ -265,6 +316,318 @@ namespace YARG.Menu.Navigation
             }
         }
 
+
+        private static bool EditingOtherTextField()
+        {
+            var selected = EventSystem.current?.currentSelectedGameObject;
+            if (selected == null) return false;
+
+            var field = selected.GetComponentInParent<TMP_InputField>();
+            return field != null && field.isFocused && !IsRegisteredSearchField(field);
+        }
+
+        private bool IsCapturingBindings()
+        {
+            return InputControlBindingHelper.Instance != null &&
+                InputControlBindingHelper.Instance.IsCapturing;
+        }
+
+        private SearchTarget? ActiveSearchTarget()
+        {
+            if (DialogManager.Instance is { IsDialogShowing: true } ||
+                YARG.Menu.Filters.FiltersMenu.Instance is { isActiveAndEnabled: true })
+                return null;
+
+            bool settingsOpen = YARG.Menu.Settings.SettingsMenu.Instance is { isActiveAndEnabled: true };
+            for (int i = SearchTargets.Count - 1; i >= 0; i--)
+            {
+                var target = SearchTargets[i];
+                if (target.Field == null || !target.Field.gameObject.activeInHierarchy)
+                    continue;
+
+                if (settingsOpen &&
+                    target.Field.GetComponentInParent<YARG.Menu.Settings.SettingsMenu>() == null)
+                    continue;
+
+                if (target.Field.GetComponentInParent<YARG.Menu.MusicLibrary.MusicLibraryMenu>() is { } library &&
+                    library.HasDesktopSearchOverlay)
+                    continue;
+
+                return target;
+            }
+
+            return null;
+        }
+
+        private void UpdateDesktopKeyboardListener()
+        {
+            var keyboard = Keyboard.current;
+            if (_textKeyboard == keyboard) return;
+            if (_textKeyboard != null)
+                _textKeyboard.onTextInput -= OnDesktopTextInput;
+            _textKeyboard = keyboard;
+            if (_textKeyboard != null)
+                _textKeyboard.onTextInput += OnDesktopTextInput;
+        }
+
+        private bool DesktopKeyboardAllowed(out bool gameplayPause)
+        {
+            gameplayPause = false;
+            if (!Application.isFocused || GlobalVariables.Instance == null ||
+                _schemeStack.Count == 0 || IsCapturingBindings())
+                return false;
+
+            bool menu = GlobalVariables.Instance.CurrentScene is SceneIndex.Menu or SceneIndex.Content;
+            gameplayPause = GlobalVariables.Instance.CurrentScene == SceneIndex.Gameplay &&
+                Time.timeScale == 0f;
+            return (menu || gameplayPause) && !ShouldBlockInputs();
+        }
+
+        private void InvokeDesktopMenuAction(MenuAction action, bool repeat = false)
+        {
+            if (ShouldBlockInputs() || _schemeStack.Count == 0) return;
+            HelpBar.Instance?.SetDesktopKeyboardMode(true);
+            InvokeNavigationEvent(new NavigationContext(action, null, repeat));
+        }
+
+        private YARG.Menu.MusicLibrary.MusicLibraryMenu ActiveDesktopLibrary()
+        {
+            if (DialogManager.Instance is { IsDialogShowing: true } ||
+                YARG.Menu.Settings.SettingsMenu.Instance is { isActiveAndEnabled: true } ||
+                YARG.Menu.Filters.FiltersMenu.Instance is { isActiveAndEnabled: true })
+                return null;
+
+            var library = FindFirstObjectByType<YARG.Menu.MusicLibrary.MusicLibraryMenu>();
+            return library != null && library.isActiveAndEnabled && !library.HasDesktopSearchOverlay
+                ? library : null;
+        }
+
+        private void UpdateDesktopKeyboard()
+        {
+            UpdateDesktopKeyboardListener();
+            var keyboard = Keyboard.current;
+            if (keyboard == null || !DesktopKeyboardAllowed(out bool gameplayPause))
+            {
+                _heldDesktopDirection = Key.None;
+                return;
+            }
+
+            var search = ActiveSearchTarget();
+
+            // Only the foreground search field may retain focus.
+            for (int i = 0; i < SearchTargets.Count; i++)
+            {
+                var field = SearchTargets[i].Field;
+                if (field != null && field.isFocused &&
+                    (search is not { } foreground || foreground.Field != field))
+                    field.DeactivateInputField();
+            }
+
+            bool ctrl = keyboard.ctrlKey.isPressed;
+            bool alt = keyboard.altKey.isPressed;
+            bool meta = keyboard.leftMetaKey.isPressed || keyboard.rightMetaKey.isPressed;
+
+            if (!gameplayPause && ctrl && !alt && !meta && !EditingOtherTextField() &&
+                keyboard.fKey.wasPressedThisFrame && search is { } focusSearch)
+            {
+                HelpBar.Instance?.SetDesktopKeyboardMode(true);
+                _pendingSearchFocus = focusSearch.Field;
+                _selectAllSearchText = true;
+                return;
+            }
+
+            if (!gameplayPause && ctrl && !alt && !meta && !EditingOtherTextField() &&
+                keyboard.vKey.wasPressedThisFrame && search is { } pasteSearch &&
+                !pasteSearch.Field.isFocused)
+            {
+                string clipboard = GUIUtility.systemCopyBuffer;
+                if (!string.IsNullOrEmpty(clipboard))
+                {
+                    pasteSearch.Field.text += clipboard.Replace('\r', ' ').Replace('\n', ' ');
+                    _pendingSearchFocus = pasteSearch.Field;
+                    _selectAllSearchText = false;
+                    HelpBar.Instance?.SetDesktopKeyboardMode(true);
+                }
+                return;
+            }
+
+            if (EditingOtherTextField())
+                return;
+
+            if (keyboard.escapeKey.wasPressedThisFrame)
+            {
+                // GameManager owns gameplay Escape, including pause/resume.
+                if (gameplayPause) return;
+
+                if (search is { } active && active.HasQuery())
+                {
+                    active.Clear();
+                    active.Field.DeactivateInputField();
+                    _pendingSearchFocus = null;
+                }
+                else if (DialogManager.Instance is { IsDialogShowing: true })
+                {
+                    DialogManager.Instance.ClearDialog();
+                }
+                else
+                {
+                    InvokeDesktopMenuAction(MenuAction.Red);
+                }
+                return;
+            }
+
+            if (alt && !ctrl && !meta &&
+                (keyboard.upArrowKey.wasPressedThisFrame || keyboard.downArrowKey.wasPressedThisFrame))
+            {
+                var library = ActiveDesktopLibrary();
+                if (library != null)
+                {
+                    library.DesktopNavigateSection(keyboard.downArrowKey.wasPressedThisFrame);
+                    HelpBar.Instance?.SetDesktopKeyboardMode(true);
+                }
+                return;
+            }
+
+            if (ctrl || alt || meta)
+                return;
+
+            if (keyboard.enterKey.wasPressedThisFrame || keyboard.numpadEnterKey.wasPressedThisFrame)
+            {
+                if (search != null &&
+                    YARG.Menu.Settings.SettingsMenu.Instance is { SearchResultsPending: true })
+                    return;
+
+                InvokeDesktopMenuAction(MenuAction.Green);
+                return;
+            }
+
+            if (keyboard.tabKey.wasPressedThisFrame)
+            {
+                search?.Field.DeactivateInputField();
+                InvokeDesktopMenuAction(keyboard.shiftKey.isPressed ? MenuAction.Up : MenuAction.Down);
+                return;
+            }
+
+            bool paging = keyboard.pageUpKey.wasPressedThisFrame || keyboard.pageDownKey.wasPressedThisFrame;
+            bool edge = !(search?.Field.isFocused ?? false) &&
+                (keyboard.homeKey.wasPressedThisFrame || keyboard.endKey.wasPressedThisFrame);
+            if (paging || edge)
+            {
+                var library = ActiveDesktopLibrary();
+                if (library != null)
+                {
+                    if (paging)
+                        library.DesktopNavigatePage(keyboard.pageDownKey.wasPressedThisFrame ? 10 : -10);
+                    else
+                        library.DesktopNavigateEdge(keyboard.endKey.wasPressedThisFrame);
+                    HelpBar.Instance?.SetDesktopKeyboardMode(true);
+                    return;
+                }
+            }
+
+            if (keyboard.spaceKey.wasPressedThisFrame && !(search?.Field.isFocused ?? false))
+            {
+                InvokeDesktopMenuAction(MenuAction.Green);
+                return;
+            }
+
+            if (search is { } target && (target.Field.isFocused || target.HasQuery()) &&
+                (keyboard.leftArrowKey.wasPressedThisFrame || keyboard.rightArrowKey.wasPressedThisFrame))
+            {
+                if (!target.Field.isFocused)
+                {
+                    _pendingSearchFocus = target.Field;
+                    _selectAllSearchText = false;
+                }
+                return;
+            }
+
+            Key direction = Key.None;
+            MenuAction action = MenuAction.Up;
+            if (keyboard.upArrowKey.isPressed)
+            {
+                direction = Key.UpArrow;
+                action = MenuAction.Up;
+            }
+            else if (keyboard.downArrowKey.isPressed)
+            {
+                direction = Key.DownArrow;
+                action = MenuAction.Down;
+            }
+            else if (keyboard.leftArrowKey.isPressed)
+            {
+                direction = Key.LeftArrow;
+                action = MenuAction.Left;
+            }
+            else if (keyboard.rightArrowKey.isPressed)
+            {
+                direction = Key.RightArrow;
+                action = MenuAction.Right;
+            }
+
+            if (direction == Key.None)
+            {
+                _heldDesktopDirection = Key.None;
+                return;
+            }
+
+            bool repeat = direction == _heldDesktopDirection;
+            double now = Time.realtimeSinceStartupAsDouble;
+            if (repeat && now < _nextDesktopRepeat) return;
+
+            _heldDesktopDirection = direction;
+            _nextDesktopRepeat = now + (repeat ? 0.055 : 0.38);
+            InvokeDesktopMenuAction(action, repeat);
+        }
+
+        private void OnDesktopTextInput(char character)
+        {
+            if (char.IsControl(character) ||
+                !DesktopKeyboardAllowed(out bool gameplayPause) || gameplayPause ||
+                EditingOtherTextField())
+                return;
+
+            var keyboard = Keyboard.current;
+            if (keyboard == null || keyboard.ctrlKey.isPressed ||
+                keyboard.altKey.isPressed || keyboard.leftMetaKey.isPressed ||
+                keyboard.rightMetaKey.isPressed)
+                return;
+
+            var search = ActiveSearchTarget();
+            if (search is not { } target || target.Field.isFocused ||
+                (character == ' ' && !target.HasQuery()))
+                return;
+
+            // Activate TMP after the first text event so it cannot insert that event twice.
+            target.Field.text += character;
+            _pendingSearchFocus = target.Field;
+            _selectAllSearchText = false;
+            HelpBar.Instance?.SetDesktopKeyboardMode(true);
+        }
+
+        private void LateUpdate()
+        {
+            var field = _pendingSearchFocus;
+            if (field == null) return;
+
+            bool selectAll = _selectAllSearchText;
+            _pendingSearchFocus = null;
+            _selectAllSearchText = false;
+            if (!field.gameObject.activeInHierarchy) return;
+
+            field.Select();
+            field.ActivateInputField();
+            if (selectAll)
+            {
+                field.selectionAnchorPosition = 0;
+                field.selectionFocusPosition = field.text.Length;
+            }
+            else
+            {
+                field.caretPosition = field.text.Length;
+            }
+        }
+
         private void ProcessInput(YargPlayer player, ref GameInput input)
         {
             if (ShouldBlockInputs())
@@ -272,6 +635,9 @@ namespace YARG.Menu.Navigation
                 ClearModifiers();
                 return;
             }
+
+            if (input.Button)
+                HelpBar.Instance?.SetDesktopKeyboardMode(false);
 
             var action = (MenuAction) input.Action;
 
@@ -541,8 +907,8 @@ namespace YARG.Menu.Navigation
         private static bool IsTextInputFocused()
         {
             var selectedGameObject = EventSystem.current?.currentSelectedGameObject;
-            return selectedGameObject != null &&
-                selectedGameObject.GetComponentInParent<TMP_InputField>()?.isFocused == true;
+            var field = selectedGameObject?.GetComponentInParent<TMP_InputField>();
+            return field != null && field.isFocused && !IsRegisteredSearchField(field);
         }
     }
 }
