@@ -100,7 +100,7 @@ namespace YARG.Menu.Settings.AllSettings
                 navGroup.AddNavigatable(resultObject);
             }
 
-            SettingsMenu.Instance.NotifySearchResultsReady(query);
+            SettingsMenu.Instance.NotifySearchResultsReady(query, results.Count > 0);
             if (results.Count > 0 && navGroup.SelectedBehaviour == null)
                 navGroup.SelectFirst();
         }
