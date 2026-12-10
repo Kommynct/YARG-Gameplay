@@ -495,7 +495,7 @@ namespace YARG.Menu.Navigation
             if (keyboard.enterKey.wasPressedThisFrame || keyboard.numpadEnterKey.wasPressedThisFrame)
             {
                 if (search != null &&
-                    YARG.Menu.Settings.SettingsMenu.Instance is { SearchResultsPending: true })
+                    YARG.Menu.Settings.SettingsMenu.Instance is { DesktopSearchCanActivate: false })
                     return;
 
                 InvokeDesktopMenuAction(MenuAction.Green);
