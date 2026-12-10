@@ -203,6 +203,7 @@ namespace YARG.Settings
                 nameof(Settings.GraphicalSongProgressTint),
                 nameof(Settings.KeepSongInfoVisible),
             },
+            new DesktopShortcutsTab(),
             new PresetsTab("Presets", icon: "Customization"),
             new AllSettingsTab(),
         };
