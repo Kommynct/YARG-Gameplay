@@ -238,6 +238,8 @@ namespace YARG.Settings
             // available values are generated from the user's song library at runtime.
             public Dictionary<string, Dictionary<string, bool>> RememberedFilters = new();
 
+            public Dictionary<string, string> KeyboardMenuShortcuts = new();
+
             private static MetronomeSample? _previousMetronomeSound;
 
             public bool ShowCustomCharacterInstructions = true;
