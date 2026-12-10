@@ -963,7 +963,7 @@ namespace YARG.Menu.Settings
         {
             Navigator.UnregisterSearchField(_searchBar);
             SearchResultsPending = false;
-            if (!_ready
+            if (!_ready)
             {
                 return;
             }
