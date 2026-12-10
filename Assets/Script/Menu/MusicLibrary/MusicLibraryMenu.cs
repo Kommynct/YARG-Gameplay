@@ -145,7 +145,7 @@ namespace YARG.Menu.MusicLibrary
         [SerializeField]
         private LayoutElement _helpBarSpacer;
 
-        public bool HasDesktopSearchOverlay => _popupMenu != null && _popupMenu.IsOpen && !_popupMenu.IsSectionPreview;
+        public bool HasDesktopSearchOverlay => _popupMenu != null && _popupMenu.IsOpen;
         private bool _persistentSectionNavigation;
 
         protected override int ExtraListViewPadding => 15;
