@@ -135,6 +135,7 @@ namespace YARG.Menu.Navigation
         private Keyboard _textKeyboard;
         private TMP_InputField _pendingSearchFocus;
         private bool _selectAllSearchText;
+        private int _pendingSearchCaretDelta;
         private Key _heldDesktopDirection = Key.None;
         private double _nextDesktopRepeat;
 
@@ -473,7 +474,8 @@ namespace YARG.Menu.Navigation
                 }
             }
 
-            if (keyboard.spaceKey.wasPressedThisFrame && !(search?.Field.isFocused ?? false))
+            if (keyboard.spaceKey.wasPressedThisFrame &&
+                !(search is { } spaceSearch && (spaceSearch.Field.isFocused || spaceSearch.HasQuery())))
             {
                 InvokeDesktopMenuAction(MenuAction.Green);
                 return;
@@ -486,6 +488,7 @@ namespace YARG.Menu.Navigation
                 {
                     _pendingSearchFocus = target.Field;
                     _selectAllSearchText = false;
+                    _pendingSearchCaretDelta = keyboard.leftArrowKey.wasPressedThisFrame ? -1 : 1;
                 }
                 return;
             }
@@ -561,6 +564,8 @@ namespace YARG.Menu.Navigation
             bool selectAll = _selectAllSearchText;
             _pendingSearchFocus = null;
             _selectAllSearchText = false;
+            int delta = _pendingSearchCaretDelta;
+            _pendingSearchCaretDelta = 0;
             if (!field.gameObject.activeInHierarchy) return;
 
             field.Select();
@@ -572,7 +577,7 @@ namespace YARG.Menu.Navigation
             }
             else
             {
-                field.caretPosition = field.text.Length;
+                field.caretPosition = Mathf.Clamp(field.text.Length + delta, 0, field.text.Length);
             }
         }
 
