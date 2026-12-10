@@ -15,6 +15,11 @@ namespace YARG.Settings.Metadata
         {
         }
 
+        public override void OnTabExit()
+        {
+            DesktopKeyboardShortcuts.CancelCapture();
+        }
+
         public override void BuildSettingTab(Transform container, NavigationGroup navGroup)
         {
             _buttonPrefab ??= Addressables.LoadAssetAsync<GameObject>("SettingTab/Button")
