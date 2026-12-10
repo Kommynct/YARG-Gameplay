@@ -141,10 +141,15 @@ namespace YARG.Menu.ProfileList
 
             // Once we've created all the groups, we'll want to know what's leftover for a player to make
             var remainingGameModes = new List<GameMode>((GameMode[])Enum.GetValues(typeof(GameMode)));
+            bool desktopKeyboard = CurrentBindingSetFilter == ControllerFamily.ComputerKeyboard;
+            if (desktopKeyboard)
+                remainingGameModes.Remove(GameMode.Menu);
 
-
-            // Always list menu binding sets first, if any exist
-            if (relevantBindingSets.TryGetValue(GameMode.Menu, out var menuBindingSets) && menuBindingSets.Count > 0)
+            // Native keyboard menu navigation is not player-configurable.
+            // Preserve serialized keyboard menu mappings, but hide the obsolete editor.
+            if (!desktopKeyboard &&
+                relevantBindingSets.TryGetValue(GameMode.Menu, out var menuBindingSets) &&
+                menuBindingSets.Count > 0)
             {
                 AddBindingSetListGroup(GameMode.Menu, menuBindingSets);
                 remainingGameModes.Remove(GameMode.Menu);
