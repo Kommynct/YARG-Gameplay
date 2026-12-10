@@ -489,10 +489,38 @@ namespace YARG.Menu.Navigation
                 ? library : null;
         }
 
+        private bool InvokeDesktopShortcut(DesktopShortcutAction action)
+        {
+            if (action == DesktopShortcutAction.FocusSearch)
+            {
+                var target = ActiveSearchTarget();
+                if (target is not { } search) return false;
+
+                _pendingSearchFocus = search.Field;
+                _selectAllSearchText = true;
+                _pendingSearchText = string.Empty;
+                HelpBar.Instance?.SetDesktopKeyboardMode(true);
+                return true;
+            }
+
+            var library = ActiveDesktopLibrary();
+            if (library == null || !library.ExecuteDesktopShortcut(action))
+                return false;
+
+            HelpBar.Instance?.SetDesktopKeyboardMode(true);
+            return true;
+        }
+
         private void UpdateDesktopKeyboard()
         {
             UpdateDesktopKeyboardListener();
             var keyboard = Keyboard.current;
+            if (DesktopKeyboardShortcuts.ProcessCapture(keyboard))
+            {
+                _heldDesktopDirection = Key.None;
+                return;
+            }
+
             if (keyboard == null || !DesktopKeyboardAllowed(out bool gameplayPause))
             {
                 _heldDesktopDirection = Key.None;
@@ -515,15 +543,6 @@ namespace YARG.Menu.Navigation
             bool meta = keyboard.leftMetaKey.isPressed || keyboard.rightMetaKey.isPressed;
 
             if (!gameplayPause && ctrl && !alt && !meta && !EditingOtherTextField() &&
-                keyboard.fKey.wasPressedThisFrame && search is { } focusSearch)
-            {
-                HelpBar.Instance?.SetDesktopKeyboardMode(true);
-                _pendingSearchFocus = focusSearch.Field;
-                _selectAllSearchText = true;
-                return;
-            }
-
-            if (!gameplayPause && ctrl && !alt && !meta && !EditingOtherTextField() &&
                 keyboard.vKey.wasPressedThisFrame && search is { } pasteSearch &&
                 !pasteSearch.Field.isFocused)
             {
@@ -539,6 +558,10 @@ namespace YARG.Menu.Navigation
             }
 
             if (EditingOtherTextField())
+                return;
+
+            if (!gameplayPause && DesktopKeyboardShortcuts.ProcessShortcuts(keyboard,
+                search?.HasQuery() ?? false, search?.Field.isFocused ?? false, InvokeDesktopShortcut))
                 return;
 
             if (search is { } editingSearch && editingSearch.HasQuery() &&
@@ -582,18 +605,6 @@ namespace YARG.Menu.Navigation
                 else
                 {
                     InvokeDesktopMenuAction(MenuAction.Red);
-                }
-                return;
-            }
-
-            if (alt && !ctrl && !meta &&
-                (keyboard.upArrowKey.wasPressedThisFrame || keyboard.downArrowKey.wasPressedThisFrame))
-            {
-                var library = ActiveDesktopLibrary();
-                if (library != null)
-                {
-                    library.DesktopNavigateSection(keyboard.downArrowKey.wasPressedThisFrame);
-                    HelpBar.Instance?.SetDesktopKeyboardMode(true);
                 }
                 return;
             }
@@ -696,6 +707,7 @@ namespace YARG.Menu.Navigation
         private void OnDesktopTextInput(char character)
         {
             if (char.IsControl(character) || IsSpuriousMetaText(character) ||
+                DesktopKeyboardShortcuts.IsCapturing ||
                 !DesktopKeyboardAllowed(out bool gameplayPause) || gameplayPause ||
                 EditingOtherTextField())
                 return;
