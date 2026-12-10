@@ -145,6 +145,9 @@ namespace YARG.Menu.MusicLibrary
         [SerializeField]
         private LayoutElement _helpBarSpacer;
 
+        public bool HasDesktopSearchOverlay => _popupMenu != null && _popupMenu.IsOpen && !_popupMenu.IsSectionPreview;
+        private bool _persistentSectionNavigation;
+
         protected override int ExtraListViewPadding => 15;
         protected override bool CanScroll => !_popupMenu.IsOpen || _popupMenu.IsSectionPreview;
 
@@ -1340,6 +1343,27 @@ namespace YARG.Menu.MusicLibrary
         {
             if (MenuState != MenuState.PlaylistSelect)
                 _popupMenu.OpenSortSelect();
+        }
+
+        public void DesktopNavigatePage(int offset)
+        {
+            if (ViewList == null || ViewList.Count == 0) return;
+            SelectedIndex = Mathf.Clamp(SelectedIndex + offset, 0, ViewList.Count - 1);
+        }
+
+        public void DesktopNavigateEdge(bool last)
+        {
+            if (ViewList == null || ViewList.Count == 0) return;
+            SelectedIndex = last ? ViewList.Count - 1 : 0;
+        }
+
+        public void DesktopNavigateSection(bool next)
+        {
+            if (MenuState != MenuState.Library || _remoteSource) return;
+            if (next)
+                GoToNextSection(forceSection: true);
+            else
+                GoToPreviousSection(forceSection: true);
         }
 
         private void GoToNextSection() => GoToNextSection(forceSection: false);
