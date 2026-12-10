@@ -251,7 +251,7 @@ namespace YARG.Menu.MusicLibrary
             _searchField.onValueChanged.RemoveListener(OnSearchFieldValueChanged);
         }
 
-        private void OnSearchFieldSubmitted(string _) => ClearSearchFocus();
+        private void OnSearchFieldSubmitted(string _) => _searchField.DeactivateInputField();
 
         private void OnSearchFieldValueChanged(string _)
         {
