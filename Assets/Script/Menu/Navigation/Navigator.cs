@@ -228,6 +228,10 @@ namespace YARG.Menu.Navigation
         private Keyboard _textKeyboard;
         private TMP_InputField _pendingSearchFocus;
         private string _pendingSearchText = string.Empty;
+        private GameObject _lastSelectedTextOwner;
+        private TMP_InputField _otherTextField;
+        private TMP_InputField.OnValidateInput _otherPreviousValidator;
+        private TMP_InputField.OnValidateInput _otherFilterValidator;
         private bool _selectAllSearchText;
         private int _pendingSearchCaretDelta;
         private Key _heldDesktopDirection = Key.None;
@@ -328,6 +332,7 @@ namespace YARG.Menu.Navigation
             InputManager.MenuInput -= ProcessInput;
             if (_textKeyboard != null)
                 _textKeyboard.onTextInput -= OnDesktopTextInput;
+            RestoreOtherTextFieldValidator();
             foreach (var target in SearchTargets)
                 target.Restore();
             SearchTargets.Clear();
@@ -335,6 +340,7 @@ namespace YARG.Menu.Navigation
 
         private void Update()
         {
+            UpdateOtherTextFieldValidator();
             UpdateDesktopKeyboard();
             if (ShouldBlockInputs())
             {
@@ -365,6 +371,39 @@ namespace YARG.Menu.Navigation
             }
         }
 
+
+        private void RestoreOtherTextFieldValidator()
+        {
+            if (_otherTextField != null && _otherTextField.onValidateInput == _otherFilterValidator)
+                _otherTextField.onValidateInput = _otherPreviousValidator;
+            _otherTextField = null;
+            _otherPreviousValidator = null;
+            _otherFilterValidator = null;
+        }
+
+        private void UpdateOtherTextFieldValidator()
+        {
+            if (Application.platform != RuntimePlatform.LinuxPlayer)
+                return;
+
+            var selected = EventSystem.current?.currentSelectedGameObject;
+            if (selected == _lastSelectedTextOwner)
+                return;
+
+            _lastSelectedTextOwner = selected;
+            RestoreOtherTextFieldValidator();
+            var field = selected?.GetComponentInParent<TMP_InputField>();
+            if (field == null || IsRegisteredSearchField(field))
+                return;
+
+            _otherTextField = field;
+            _otherPreviousValidator = field.onValidateInput;
+            var previousValidator = _otherPreviousValidator;
+            _otherFilterValidator = (text, index, character) =>
+                IsSpuriousMetaText(character) ? '\0' :
+                previousValidator?.Invoke(text, index, character) ?? character;
+            field.onValidateInput = _otherFilterValidator;
+        }
 
         private static bool EditingOtherTextField()
         {
