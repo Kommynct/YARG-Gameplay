@@ -75,11 +75,16 @@ namespace YARG.Menu.Settings
         public Tab CurrentTab { get; private set; }
         public string SearchQuery => _searchBar.text;
         public bool SearchResultsPending { get; private set; }
+        private bool _searchResultsAvailable;
+        public bool DesktopSearchCanActivate => !IsSearching || (!SearchResultsPending && _searchResultsAvailable);
 
-        public void NotifySearchResultsReady(string query)
+        public void NotifySearchResultsReady(string query, bool hasResults)
         {
-            if (string.Equals(query, _searchBar.text, StringComparison.OrdinalIgnoreCase))
-                SearchResultsPending = false;
+            if (!string.Equals(query, _searchBar.text, StringComparison.OrdinalIgnoreCase))
+                return;
+
+            _searchResultsAvailable = hasResults;
+            SearchResultsPending = false;
         }
 
         public event Action SettingChanged;
@@ -263,6 +268,8 @@ namespace YARG.Menu.Settings
 
             CurrentTab?.OnTabExit();
             _searchBar.SetTextWithoutNotify(string.Empty);
+            SearchResultsPending = false;
+            _searchResultsAvailable = false;
             CurrentTab = tab;
             BuildSections(initialSection);
             Refresh();
@@ -870,6 +877,7 @@ namespace YARG.Menu.Settings
         public void OnSearchBarChanged()
         {
             SearchResultsPending = IsSearching;
+            _searchResultsAvailable = false;
             if (CurrentTab != null)
                 Refresh();
         }
@@ -961,6 +969,7 @@ namespace YARG.Menu.Settings
         {
             Navigator.UnregisterSearchField(_searchBar);
             SearchResultsPending = false;
+            _searchResultsAvailable = false;
             if (!_ready)
             {
                 return;
