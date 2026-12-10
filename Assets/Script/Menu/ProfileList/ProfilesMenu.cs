@@ -140,9 +140,11 @@ namespace YARG.Menu.ProfileList
             var remainingGameModes = ((GameMode[]) Enum.GetValues(typeof(GameMode)))
                 .Where(mode => mode != GameMode.PartyVocals).ToList();
 
-
-            // Always list menu binding sets first, if any exist
-            if (relevantBindingSets.TryGetValue(GameMode.Menu, out var menuBindingSets) && menuBindingSets.Count > 0)
+            // Native keyboard menu navigation is not player-configurable.
+            // Preserve serialized keyboard menu mappings, but hide the obsolete editor.
+            if (!desktopKeyboard &&
+                relevantBindingSets.TryGetValue(GameMode.Menu, out var menuBindingSets) &&
+                menuBindingSets.Count > 0)
             {
                 AddBindingSetListGroup(GameMode.Menu, menuBindingSets);
                 remainingGameModes.Remove(GameMode.Menu);
