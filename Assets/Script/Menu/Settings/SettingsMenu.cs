@@ -74,6 +74,13 @@ namespace YARG.Menu.Settings
 
         public Tab CurrentTab { get; private set; }
         public string SearchQuery => _searchBar.text;
+        public bool SearchResultsPending { get; private set; }
+
+        public void NotifySearchResultsReady(string query)
+        {
+            if (string.Equals(query, _searchBar.text, StringComparison.OrdinalIgnoreCase))
+                SearchResultsPending = false;
+        }
 
         public event Action SettingChanged;
         public static event Action<bool> OpenStateChanged;
@@ -211,6 +218,7 @@ namespace YARG.Menu.Settings
 
             // Set navigation scheme
             PushNavigationScheme();
+            Navigator.RegisterSearchField(_searchBar, ClearDesktopSearch, () => IsSearching);
 
             if (CurrentTab == null)
             {
@@ -856,13 +864,16 @@ namespace YARG.Menu.Settings
             SettingChanged?.Invoke();
         }
 
+        private void ClearDesktopSearch()
+        {
+            _searchBar.text = string.Empty;
+        }
+
         public void OnSearchBarChanged()
         {
-            // Refresh on search
+            SearchResultsPending = IsSearching;
             if (CurrentTab != null)
-            {
                 Refresh();
-            }
         }
 
         private void SetCareerActionRow(CareerHeader row)
@@ -950,7 +961,9 @@ namespace YARG.Menu.Settings
 
         private void OnDisable()
         {
-            if (!_ready)
+            Navigator.UnregisterSearchField(_searchBar);
+            SearchResultsPending = false;
+            if (!_ready
             {
                 return;
             }
