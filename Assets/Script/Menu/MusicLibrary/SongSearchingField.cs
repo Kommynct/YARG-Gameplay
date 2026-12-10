@@ -5,7 +5,6 @@ using System.Linq;
 using Cysharp.Threading.Tasks;
 using TMPro;
 using UnityEngine;
-using UnityEngine.EventSystems;
 using UnityEngine.InputSystem;
 using UnityEngine.UI;
 using YARG.Core;
@@ -31,7 +30,6 @@ namespace YARG.Menu.MusicLibrary
         private TextMeshProUGUI _searchPlaceholderText;
         private readonly SongSearching _searchContext = new();
         private string _currentSearchText = string.Empty;
-        private bool _searchNavigationActive;
         private bool _readingWaylandClipboard;
         private TMP_InputField.OnValidateInput _previousInputValidator;
         private static readonly bool NativeWayland = Application.platform == RuntimePlatform.LinuxPlayer &&
@@ -66,6 +64,7 @@ namespace YARG.Menu.MusicLibrary
                 _searchField.onValidateInput = ValidateWaylandSearchInput;
             }
 
+            Navigator.RegisterSearchField(_searchField, ClearFilterQueries, () => IsSearching);
             _searchField.onSelect.AddListener(OnSearchFieldSelected);
             _searchField.onDeselect.AddListener(OnSearchFieldDeselected);
             _searchField.onSubmit.AddListener(OnSearchFieldSubmitted);
@@ -182,10 +181,6 @@ namespace YARG.Menu.MusicLibrary
         {
             var keyboard = Keyboard.current;
             if (keyboard == null) return;
-            if (keyboard.escapeKey.wasPressedThisFrame)
-            {
-                ClearFilterQueries();
-            }
             if (RemoteMode && NativeWayland && _searchField.isFocused && !_readingWaylandClipboard &&
                 keyboard.vKey.wasPressedThisFrame && (keyboard.leftCtrlKey.isPressed || keyboard.rightCtrlKey.isPressed))
             {
@@ -243,6 +238,7 @@ namespace YARG.Menu.MusicLibrary
 
         private void OnDisable()
         {
+            Navigator.UnregisterSearchField(_searchField);
             if (NativeWayland && _searchField.onValidateInput == ValidateWaylandSearchInput)
             {
                 _searchField.onValidateInput = _previousInputValidator;
@@ -253,7 +249,6 @@ namespace YARG.Menu.MusicLibrary
             _searchField.onDeselect.RemoveListener(OnSearchFieldDeselected);
             _searchField.onSubmit.RemoveListener(OnSearchFieldSubmitted);
             _searchField.onValueChanged.RemoveListener(OnSearchFieldValueChanged);
-            DisableSearchNavigation();
         }
 
         private void OnSearchFieldSubmitted(string _) => ClearSearchFocus();
@@ -272,19 +267,7 @@ namespace YARG.Menu.MusicLibrary
                 _focusBackground.enabled = true;
             }
 
-            if (_searchNavigationActive)
-            {
-                return;
-            }
 
-            var scheme = new NavigationScheme(new()
-            {
-                new NavigationScheme.Entry(MenuAction.Red, "Menu.MusicLibrary.ExitSearchHold",
-                    handler: null, onHoldHandler: ClearSearchFocus, holdSeconds: 0.5f, hide: false),
-            }, allowsMusicPlayer: null, popCallback: () => _searchNavigationActive = false);
-
-            _searchNavigationActive = true;
-            Navigator.Instance.PushTextInputScheme(scheme);
         }
 
         private void OnSearchFieldDeselected(string _)
@@ -296,28 +279,6 @@ namespace YARG.Menu.MusicLibrary
                 _focusBackground.enabled = false;
             }
 
-            DisableSearchNavigation();
-        }
-
-        private static void ClearSearchFocus()
-        {
-            EventSystem.current?.SetSelectedGameObject(null);
-        }
-
-        private void DisableSearchNavigation()
-        {
-            if (!_searchNavigationActive)
-            {
-                return;
-            }
-
-            // The Navigator is already destroyed when this runs from OnDisable at shutdown.
-            if (Navigator.Instance != null)
-            {
-                Navigator.Instance.PopScheme();
-            }
-
-            _searchNavigationActive = false;
         }
 
         public bool HasInstrumentFilter(Instrument instrument)
