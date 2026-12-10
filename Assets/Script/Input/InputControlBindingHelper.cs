@@ -46,6 +46,8 @@ namespace YARG.Input
 
         private const float GROUP_TIME_THRESHOLD = 0.1f;
 
+        public bool IsCapturing { get; private set; }
+
         private State             _state;
         private InputDevice       _dummyController;
         private AllowedControl    _allowedControls = AllowedControl.All;
@@ -61,6 +63,7 @@ namespace YARG.Input
 
         public async UniTask<List<InputControl>> GetControl(InputDevice controller, CancellationToken token, BindingType bindingType)
         {
+            IsCapturing = true;
             _quickBindScreener = BindingSetHelper.GetQuickBindScreener(bindingType);
             _dummyController = controller;
             _allowedControlPaths = BindingSetHelper.GetAllowedControlPaths(
@@ -87,6 +90,7 @@ namespace YARG.Input
             }
             finally
             {
+                IsCapturing = false;
                 _state = State.Done;
                 _bindGroupingTimer = null;
                 InputState.onChange -= Listen;
