@@ -45,6 +45,7 @@ namespace YARG.Menu.Persistent
         private readonly Color _coolGrey      = new(123 / 255f, 127 / 255f, 154 / 255f, 1f);
         private readonly Color _darkCoolGrey = new(123 / 255f, 127 / 255f, 154 / 255f, 0.05f);
 
+        private string _controllerButtonText;
         private bool _clickable = true;
         private bool _isPointerOver;
         private ButtonState _defaultState = ButtonState.NONE;
@@ -70,6 +71,7 @@ namespace YARG.Menu.Persistent
         {
             _clickable = clickable;
             _entry = entry;
+            _controllerButtonText ??= _buttonText.text;
             _buttonHoldFill.fillAmount = 0f;
 
             if (entry.HasHoldHandler)
@@ -107,7 +109,27 @@ namespace YARG.Menu.Persistent
             _buttonImage.rectTransform.anchoredPosition = _buttonImagePosition;
             _buttonImage.rectTransform.sizeDelta = _buttonImageSize;
             _buttonHoldFill.color = _buttonFillColor;
+            SetDesktopHint(HelpBar.Instance != null && HelpBar.Instance.DesktopKeyboardMode);
             ApplyState(_defaultState);
+        }
+
+        public void SetDesktopHint(bool keyboard)
+        {
+            if (_entry is not { } entry) return;
+
+            string shortcut = keyboard ? entry.Action switch
+            {
+                MenuAction.Green => "Enter",
+                MenuAction.Red => "Esc",
+                MenuAction.Up => "Up",
+                MenuAction.Down => "Down",
+                MenuAction.Search => "Ctrl+F",
+                _ => null
+            } : null;
+
+            _buttonImage.gameObject.SetActive(shortcut == null);
+            _buttonText.gameObject.SetActive(shortcut != null || !_isSpecialButton);
+            _buttonText.text = shortcut ?? _controllerButtonText;
         }
 
         public void SetDirectionalIconVertical(bool vertical)
