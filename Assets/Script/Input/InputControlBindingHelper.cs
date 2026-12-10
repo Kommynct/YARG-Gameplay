@@ -64,13 +64,13 @@ namespace YARG.Input
 
         public async UniTask<List<InputControl>> GetControl(InputDevice controller, CancellationToken token, BindingType bindingType)
         {
-            IsCapturing = true;
             _quickBindScreener = BindingSetHelper.GetQuickBindScreener(bindingType);
             _dummyController = controller;
             _allowedControlPaths = GetAllowedControlPaths(controller, bindingType);
 
             _state = State.Waiting;
             _possibleControls.Clear();
+            IsCapturing = true;
 
             try
             {
