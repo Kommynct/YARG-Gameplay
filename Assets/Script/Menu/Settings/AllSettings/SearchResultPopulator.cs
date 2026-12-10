@@ -99,6 +99,10 @@ namespace YARG.Menu.Settings.AllSettings
                     searchName: result.SearchName, section: result.Section);
                 navGroup.AddNavigatable(resultObject);
             }
+
+            SettingsMenu.Instance.NotifySearchResultsReady(query);
+            if (results.Count > 0 && navGroup.SelectedBehaviour == null)
+                navGroup.SelectFirst();
         }
     }
 }
