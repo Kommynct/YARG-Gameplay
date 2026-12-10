@@ -85,6 +85,8 @@ namespace YARG.Menu.Navigation
             new(DesktopShortcutAction.NextSection, "Next section", "Alt+DownArrow")
         };
 
+        public static int Revision { get; private set; }
+
         private static SettingsManager.SettingContainer _loadedSettings;
         private static readonly Chord[] Resolved = new Chord[Entries.Length];
 
@@ -186,6 +188,7 @@ namespace YARG.Menu.Navigation
             var settings = SettingsManager.Settings;
             if (ReferenceEquals(settings, _loadedSettings)) return;
             _loadedSettings = settings;
+            Revision++;
 
             for (int i = 0; i < Entries.Length; i++)
             {
@@ -249,6 +252,7 @@ namespace YARG.Menu.Navigation
                 if (Entries[i].Action == action)
                     Resolved[i] = chord;
 
+            Revision++;
             SettingsManager.SaveSettings();
             error = null;
             return true;
