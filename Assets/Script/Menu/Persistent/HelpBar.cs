@@ -25,6 +25,20 @@ namespace YARG.Menu.Persistent
         public MusicPlayer MusicPlayer { get; private set; }
 
         private readonly List<HelpBarButton> _buttons = new();
+
+        public bool DesktopKeyboardMode { get; private set; }
+
+        public void SetDesktopKeyboardMode(bool enabled)
+        {
+            if (DesktopKeyboardMode == enabled) return;
+
+            DesktopKeyboardMode = enabled;
+            foreach (var button in _buttons)
+            {
+                if (button.gameObject.activeSelf)
+                    button.SetDesktopHint(enabled);
+            }
+        }
         private HelpBarButton _directionButton;
         private MenuAction? _verticalDirectionsModifier;
         private Func<bool> _showPersistentVerticalDirections;
