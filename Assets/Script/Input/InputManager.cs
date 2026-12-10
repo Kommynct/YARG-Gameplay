@@ -57,7 +57,6 @@ namespace YARG.Input
 
         private static HashSet<InputDevice> _registeredDevices = new();
 
-        private static DefaultKeyboardMenuBindings _defaultKeyboardMenuBindings;
 
         // We do this song and dance of tracking focus changes manually rather than setting
         // InputSettings.backgroundBehavior to IgnoreFocus, so that input is still (largely) disabled when unfocused
@@ -80,8 +79,6 @@ namespace YARG.Input
             _gameFocused = Application.isFocused;
             Application.focusChanged += OnFocusChange;
             InputSystem.onDeviceChange += OnDeviceChange;
-
-            // Desktop keyboard navigation is handled separately by Navigator.
 
             // Notify of all current devices
             ToastManager.ToastInformation("Devices found: " + (Microphone.devices.Length + InputSystem.devices.Count));
@@ -109,9 +106,6 @@ namespace YARG.Input
 
         public static void Destroy()
         {
-            _defaultKeyboardMenuBindings?.Dispose();
-            _defaultKeyboardMenuBindings = null;
-
             InputSystem.onEvent -= OnEvent;
 
             InputSystem.onBeforeUpdate -= OnBeforeUpdate;
