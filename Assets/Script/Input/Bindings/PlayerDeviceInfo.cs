@@ -395,7 +395,9 @@ namespace YARG.Input
                 oldRuntimeBindings.Dispose();
             }
 
-            if (bindingSet is null)
+            // A keyboard is a desktop input device in menus, not a virtual instrument.
+            // Preserve its saved bindings for compatibility, but do not run menu bindings.
+            if (bindingSet is null || controller is Keyboard)
             {
                 return;
             }
