@@ -44,7 +44,7 @@ namespace YARG.Menu.Navigation
 
             public bool Equals(Chord other) => Key == other.Key && Mods == other.Mods;
             public override bool Equals(object obj) => obj is Chord other && Equals(other);
-            public override int GetHashCode() => HashCode.Combine(Key, Mods);
+            public override int GetHashCode() => ((int)Key << 4) ^ (int)Mods;
 
             public override string ToString()
             {
@@ -89,6 +89,7 @@ namespace YARG.Menu.Navigation
         private static readonly Chord[] Resolved = new Chord[Entries.Length];
 
         private static DesktopShortcutAction? _capturing;
+        public static bool IsCapturing => _capturing.HasValue;
         private static int _captureStartedFrame;
         private static Key _captureModifier = Key.None;
         private static bool _captureModifierUsed;
@@ -245,9 +246,16 @@ namespace YARG.Menu.Navigation
             return true;
         }
 
+        public static void CancelCapture()
+        {
+            if (IsCapturing)
+                EndCapture();
+        }
+
         public static void BeginCapture(DesktopShortcutAction action, Action<string> message,
             Action finished)
         {
+            CancelCapture();
             _capturing = action;
             _captureStartedFrame = Time.frameCount;
             _captureModifier = Key.None;
