@@ -739,6 +739,12 @@ namespace YARG.Menu.Settings
 
         private void UpdateSettings(bool resetScroll)
         {
+            if (IsSearching)
+            {
+                SearchResultsPending = true;
+                _searchResultsAvailable = false;
+            }
+
             _settingName.text = IsSearching
                 ? Localize.Key("Menu.Settings.SearchHeader.Results")
                 : string.Empty;
