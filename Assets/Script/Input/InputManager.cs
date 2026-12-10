@@ -81,7 +81,7 @@ namespace YARG.Input
             Application.focusChanged += OnFocusChange;
             InputSystem.onDeviceChange += OnDeviceChange;
 
-            _defaultKeyboardMenuBindings = new DefaultKeyboardMenuBindings();
+            // Desktop keyboard navigation is handled separately by Navigator.
 
             // Notify of all current devices
             ToastManager.ToastInformation("Devices found: " + (Microphone.devices.Length + InputSystem.devices.Count));
