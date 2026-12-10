@@ -221,8 +221,9 @@ namespace YARG.Menu.Navigation
         {
             // On Linux, the legacy keycode for Super can leak as a printable character:
             // KeyCode.LeftMeta == 310 == U+0136 ('Ķ').
-            return Application.platform == RuntimePlatform.LinuxPlayer &&
-                (character == (char)KeyCode.LeftMeta || character == (char)KeyCode.RightMeta);
+            bool linux = Application.platform is RuntimePlatform.LinuxPlayer or RuntimePlatform.LinuxEditor;
+            return linux && (character == (char)KeyCode.LeftMeta ||
+                character == (char)KeyCode.RightMeta);
         }
 
         private Keyboard _textKeyboard;
@@ -383,7 +384,7 @@ namespace YARG.Menu.Navigation
 
         private void UpdateOtherTextFieldValidator()
         {
-            if (Application.platform != RuntimePlatform.LinuxPlayer)
+            if (Application.platform is not (RuntimePlatform.LinuxPlayer or RuntimePlatform.LinuxEditor))
                 return;
 
             var selected = EventSystem.current?.currentSelectedGameObject;
