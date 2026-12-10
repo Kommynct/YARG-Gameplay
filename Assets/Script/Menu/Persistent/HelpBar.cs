@@ -59,11 +59,12 @@ namespace YARG.Menu.Persistent
 
         private bool ShouldShowLibraryShortcuts()
         {
-            return DesktopKeyboardMode && _shortcutLibrary != null &&
-                _shortcutLibrary.isActiveAndEnabled && !_shortcutLibrary.HasDesktopSearchOverlay &&
-                _shortcutLibrary.DesktopShortcutHintMask != 0 &&
+            return DesktopKeyboardMode && _activeScheme != null && !_activeScheme.SuppressHelpBar &&
+                _shortcutLibrary != null && _shortcutLibrary.isActiveAndEnabled &&
+                !_shortcutLibrary.HasDesktopSearchOverlay && _shortcutLibrary.DesktopShortcutHintMask != 0 &&
                 SettingsMenu.Instance is not { isActiveAndEnabled: true } &&
-                FiltersMenu.Instance is not { isActiveAndEnabled: true };
+                FiltersMenu.Instance is not { isActiveAndEnabled: true } &&
+                DialogManager.Instance is not { IsDialogShowing: true };
         }
 
         private int ShortcutCapacity()
