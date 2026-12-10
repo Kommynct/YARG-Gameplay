@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.Linq;
 using Cysharp.Threading.Tasks;
 using TMPro;
@@ -462,6 +463,20 @@ namespace YARG.Menu.Navigation
 
             if (EditingOtherTextField())
                 return;
+
+            if (search is { } editingSearch && editingSearch.HasQuery() &&
+                !editingSearch.Field.isFocused && keyboard.backspaceKey.wasPressedThisFrame &&
+                !ctrl && !alt && !meta)
+            {
+                string text = editingSearch.Field.text;
+                int[] starts = StringInfo.ParseCombiningCharacters(text);
+                editingSearch.Field.text = starts.Length > 0 ? text[..starts[^1]] : string.Empty;
+                _pendingSearchFocus = editingSearch.Field;
+                _selectAllSearchText = false;
+                _pendingSearchCaretDelta = 0;
+                HelpBar.Instance?.SetDesktopKeyboardMode(true);
+                return;
+            }
 
             if (keyboard.escapeKey.wasPressedThisFrame)
             {
