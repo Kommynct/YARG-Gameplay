@@ -182,12 +182,16 @@ namespace YARG.Menu.Navigation
             public readonly TMP_InputField Field;
             public readonly Action Clear;
             public readonly Func<bool> HasQuery;
+            public readonly YARG.Menu.MusicLibrary.MusicLibraryMenu Library;
+            public readonly YARG.Menu.Settings.SettingsMenu Settings;
 
             public SearchTarget(TMP_InputField field, Action clear, Func<bool> hasQuery)
             {
                 Field = field;
                 Clear = clear;
                 HasQuery = hasQuery;
+                Library = field.GetComponentInParent<YARG.Menu.MusicLibrary.MusicLibraryMenu>();
+                Settings = field.GetComponentInParent<YARG.Menu.Settings.SettingsMenu>();
             }
         }
 
@@ -214,7 +218,13 @@ namespace YARG.Menu.Navigation
 
         private static bool IsRegisteredSearchField(TMP_InputField field)
         {
-            return field != null && SearchTargets.Exists(target => target.Field == field);
+            if (field == null) return false;
+            for (int i = 0; i < SearchTargets.Count; i++)
+            {
+                if (SearchTargets[i].Field == field)
+                    return true;
+            }
+            return false;
         }
 
         private void SetDisableMenuInputs(bool value)
@@ -346,12 +356,10 @@ namespace YARG.Menu.Navigation
                 if (target.Field == null || !target.Field.gameObject.activeInHierarchy)
                     continue;
 
-                if (settingsOpen &&
-                    target.Field.GetComponentInParent<YARG.Menu.Settings.SettingsMenu>() == null)
+                if (settingsOpen && target.Settings == null)
                     continue;
 
-                if (target.Field.GetComponentInParent<YARG.Menu.MusicLibrary.MusicLibraryMenu>() is { } library &&
-                    library.HasDesktopSearchOverlay)
+                if (target.Library != null && target.Library.HasDesktopSearchOverlay)
                     continue;
 
                 return target;
@@ -495,7 +503,7 @@ namespace YARG.Menu.Navigation
             if (keyboard.enterKey.wasPressedThisFrame || keyboard.numpadEnterKey.wasPressedThisFrame)
             {
                 if (search is { } currentSearch &&
-                    currentSearch.Field.GetComponentInParent<YARG.Menu.Settings.SettingsMenu>() is
+                    currentSearch.Settings is
                     { isActiveAndEnabled: true, DesktopSearchCanActivate: false })
                     return;
 
