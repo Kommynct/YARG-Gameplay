@@ -70,6 +70,7 @@ namespace YARG.Menu.Persistent
         public void SetInfoFromSchemeEntry(NavigationScheme.Entry entry, bool clickable = true)
         {
             _clickable = clickable;
+            _button.interactable = clickable;
             _entry = entry;
             _controllerButtonText ??= _buttonText.text;
             _buttonHoldFill.fillAmount = 0f;
@@ -111,6 +112,26 @@ namespace YARG.Menu.Persistent
             _buttonHoldFill.color = _buttonFillColor;
             SetDesktopHint(HelpBar.Instance != null && HelpBar.Instance.DesktopKeyboardMode);
             ApplyState(_defaultState);
+        }
+
+        public void SetShortcutHint(string label, string shortcut)
+        {
+            _entry = null;
+            _clickable = false;
+            _button.interactable = false;
+            _isSpecialButton = true;
+            _holdTracker?.StopHolding();
+            _holdTracker?.ClearEvents();
+            _buttonHoldFill.fillAmount = 0f;
+
+            _buttonImage.gameObject.SetActive(false);
+            _buttonText.gameObject.SetActive(true);
+            _buttonLabel.text = label;
+            _buttonText.text = shortcut;
+
+            _defaultState = ButtonState.NONE;
+            _currentState = ButtonState.NONE;
+            ApplyState(ButtonState.NONE);
         }
 
         public void SetDesktopHint(bool keyboard)
