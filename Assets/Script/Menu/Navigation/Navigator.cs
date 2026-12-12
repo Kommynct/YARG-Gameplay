@@ -98,7 +98,6 @@ namespace YARG.Menu.Navigation
 
         private bool _disableMenuInputs;
         private NavigationInputBlockState _inputBlockState;
-        private int _textInputSchemeCount;
 
         public bool DisableMenuInputs
         {
@@ -314,7 +313,7 @@ namespace YARG.Menu.Navigation
 
             for (int i = _holdInputs.Count - 1; i >= 0; i--)
             {
-                _holdInputs[i].Tracker.StopHolding();
+                _holdInputs[i].Tracker.Cancel();
                 _holdInputs[i].Tracker.ClearEvents();
             }
 
@@ -387,13 +386,13 @@ namespace YARG.Menu.Navigation
             if (Application.platform is not (RuntimePlatform.LinuxPlayer or RuntimePlatform.LinuxEditor))
                 return;
 
-            var selected = EventSystem.current?.currentSelectedGameObject;
-            if (selected == _lastSelectedTextOwner)
+            var selected = GetSelectedGameObject(EventSystem.current);
+            if (ReferenceEquals(selected, _lastSelectedTextOwner))
                 return;
 
             _lastSelectedTextOwner = selected;
             RestoreOtherTextFieldValidator();
-            var field = selected?.GetComponentInParent<TMP_InputField>();
+            var field = GetSelectedTextField(selected);
             if (field == null || IsRegisteredSearchField(field))
                 return;
 
@@ -406,12 +405,24 @@ namespace YARG.Menu.Navigation
             field.onValidateInput = _otherFilterValidator;
         }
 
+        // Unity destroyed objects can retain managed references. Never use ?. for these lookups.
+        private static GameObject GetSelectedGameObject(EventSystem eventSystem)
+        {
+            if (eventSystem == null) return null;
+            var selected = eventSystem.currentSelectedGameObject;
+            return selected != null && selected.activeInHierarchy ? selected : null;
+        }
+
+        private static TMP_InputField GetSelectedTextField(GameObject selected)
+        {
+            if (selected == null) return null;
+            var field = selected.GetComponentInParent<TMP_InputField>();
+            return field != null && field.isActiveAndEnabled ? field : null;
+        }
+
         private static bool EditingOtherTextField()
         {
-            var selected = EventSystem.current?.currentSelectedGameObject;
-            if (selected == null) return false;
-
-            var field = selected.GetComponentInParent<TMP_InputField>();
+            var field = GetSelectedTextField(GetSelectedGameObject(EventSystem.current));
             return field != null && field.isFocused && !IsRegisteredSearchField(field);
         }
 
@@ -473,7 +484,7 @@ namespace YARG.Menu.Navigation
         private void InvokeDesktopMenuAction(MenuAction action, bool repeat = false)
         {
             if (ShouldBlockInputs() || _schemeStack.Count == 0) return;
-            HelpBar.Instance?.SetDesktopKeyboardMode(true);
+            SetDesktopKeyboardMode(true);
             InvokeNavigationEvent(new NavigationContext(action, null, repeat));
         }
 
@@ -499,7 +510,7 @@ namespace YARG.Menu.Navigation
                 _pendingSearchFocus = search.Field;
                 _selectAllSearchText = true;
                 _pendingSearchText = string.Empty;
-                HelpBar.Instance?.SetDesktopKeyboardMode(true);
+                SetDesktopKeyboardMode(true);
                 return true;
             }
 
@@ -507,7 +518,7 @@ namespace YARG.Menu.Navigation
             if (library == null || !library.ExecuteDesktopShortcut(action))
                 return false;
 
-            HelpBar.Instance?.SetDesktopKeyboardMode(true);
+            SetDesktopKeyboardMode(true);
             return true;
         }
 
@@ -552,7 +563,7 @@ namespace YARG.Menu.Navigation
                     pasteSearch.Field.text += clipboard.Replace('\r', ' ').Replace('\n', ' ');
                     _pendingSearchFocus = pasteSearch.Field;
                     _selectAllSearchText = false;
-                    HelpBar.Instance?.SetDesktopKeyboardMode(true);
+                    SetDesktopKeyboardMode(true);
                 }
                 return;
             }
@@ -574,7 +585,7 @@ namespace YARG.Menu.Navigation
                 _pendingSearchFocus = editingSearch.Field;
                 _selectAllSearchText = false;
                 _pendingSearchCaretDelta = 0;
-                HelpBar.Instance?.SetDesktopKeyboardMode(true);
+                SetDesktopKeyboardMode(true);
                 return;
             }
 
@@ -583,17 +594,20 @@ namespace YARG.Menu.Navigation
                 // GameManager owns gameplay Escape, including pause/resume.
                 if (gameplayPause) return;
 
-                var selected = EventSystem.current?.currentSelectedGameObject;
+                var eventSystem = EventSystem.current;
+                var selectedField = GetSelectedTextField(GetSelectedGameObject(eventSystem));
                 if (search is { } active &&
-                    (active.HasQuery() || active.Field.isFocused ||
-                        (selected != null && selected.GetComponentInParent<TMP_InputField>() == active.Field)))
+                    (active.HasQuery() || active.Field.isFocused || selectedField == active.Field))
                 {
                     if (active.HasQuery())
                         active.Clear();
 
-                    active.Field.DeactivateInputField();
-                    if (selected != null && selected.GetComponentInParent<TMP_InputField>() == active.Field)
-                        EventSystem.current.SetSelectedGameObject(null);
+                    if (active.Field != null)
+                        active.Field.DeactivateInputField();
+                    if (eventSystem != null && !eventSystem.alreadySelecting &&
+                        active.Field != null &&
+                        GetSelectedTextField(GetSelectedGameObject(eventSystem)) == active.Field)
+                        eventSystem.SetSelectedGameObject(null);
 
                     _pendingSearchFocus = null;
                     _pendingSearchText = string.Empty;
@@ -642,7 +656,7 @@ namespace YARG.Menu.Navigation
                         library.DesktopNavigatePage(keyboard.pageDownKey.wasPressedThisFrame ? 10 : -10);
                     else
                         library.DesktopNavigateEdge(keyboard.endKey.wasPressedThisFrame);
-                    HelpBar.Instance?.SetDesktopKeyboardMode(true);
+                    SetDesktopKeyboardMode(true);
                     return;
                 }
             }
@@ -733,13 +747,13 @@ namespace YARG.Menu.Navigation
             _pendingSearchText += character;
             _selectAllSearchText = false;
             _pendingSearchCaretDelta = 0;
-            HelpBar.Instance?.SetDesktopKeyboardMode(true);
+            SetDesktopKeyboardMode(true);
         }
 
         private void LateUpdate()
         {
             var field = _pendingSearchFocus;
-            if (field == null) return;
+            if (ReferenceEquals(field, null)) return;
 
             bool selectAll = _selectAllSearchText;
             string pendingText = _pendingSearchText;
@@ -748,7 +762,12 @@ namespace YARG.Menu.Navigation
             _selectAllSearchText = false;
             int delta = _pendingSearchCaretDelta;
             _pendingSearchCaretDelta = 0;
-            if (!field.gameObject.activeInHierarchy) return;
+            if (field == null) return;
+
+            // The queued keyboard focus request belongs only to the still-active foreground search.
+            if (ActiveSearchTarget() is not { } target || target.Field != field ||
+                !DesktopKeyboardAllowed(out bool gameplayPause) || gameplayPause || EditingOtherTextField())
+                return;
 
             field.Select();
             field.ActivateInputField();
@@ -768,6 +787,13 @@ namespace YARG.Menu.Navigation
             }
         }
 
+        private static void SetDesktopKeyboardMode(bool enabled)
+        {
+            var helpBar = HelpBar.Instance;
+            if (helpBar != null)
+                helpBar.SetDesktopKeyboardMode(enabled);
+        }
+
         private void ProcessInput(YargPlayer player, ref GameInput input)
         {
             if (ShouldBlockInputs())
@@ -777,7 +803,7 @@ namespace YARG.Menu.Navigation
             }
 
             if (input.Button)
-                HelpBar.Instance?.SetDesktopKeyboardMode(false);
+                SetDesktopKeyboardMode(false);
 
             var action = (MenuAction) input.Action;
 
@@ -981,17 +1007,8 @@ namespace YARG.Menu.Navigation
             UpdateHelpBar().Forget();
         }
 
-        /// <summary>
-        /// Pushes a scheme that is allowed to receive input while a TMP input field is
-        /// focused. This is reserved for text-editing actions such as leaving Music
-        /// Library search; ordinary menu navigation remains blocked.
-        /// </summary>
-        public void PushTextInputScheme(NavigationScheme scheme)
-        {
-            _textInputSchemeCount++;
-            scheme.PopCallback += () => _textInputSchemeCount = Mathf.Max(0, _textInputSchemeCount - 1);
-            PushSchemeImmediate(scheme);
-        }
+        // Kept for text-editing callers; controller dispatch no longer depends on text focus.
+        public void PushTextInputScheme(NavigationScheme scheme) => PushSchemeImmediate(scheme);
 
         public void PopScheme()
         {
@@ -1040,15 +1057,9 @@ namespace YARG.Menu.Navigation
 
         private bool ShouldBlockInputs()
         {
-            bool blockedByTextInput = IsTextInputFocused() && _textInputSchemeCount <= 0;
-            return DisableMenuInputs || _inputBlockState.IsBlocked || LoadingScreen.IsActive || blockedByTextInput;
-        }
-
-        private static bool IsTextInputFocused()
-        {
-            var selectedGameObject = EventSystem.current?.currentSelectedGameObject;
-            var field = selectedGameObject?.GetComponentInParent<TMP_InputField>();
-            return field != null && field.isFocused && !IsRegisteredSearchField(field);
+            // Text editing is a keyboard concern, not ownership of controller input.
+            return DisableMenuInputs || _inputBlockState.IsBlocked ||
+                (LoadingScreen.Instance != null && LoadingScreen.IsActive);
         }
     }
 }
