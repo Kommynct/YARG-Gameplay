@@ -600,7 +600,7 @@ namespace YARG.Menu.Navigation
                 }
                 else if (DialogManager.Instance is { IsDialogShowing: true })
                 {
-                    DialogManager.Instance.ClearDialog();
+                    DialogManager.Instance.BackCurrentDialog();
                 }
                 else
                 {
