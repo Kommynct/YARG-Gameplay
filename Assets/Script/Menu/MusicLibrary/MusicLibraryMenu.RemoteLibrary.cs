@@ -109,7 +109,7 @@ namespace YARG.Menu.MusicLibrary
                 _remoteQueueView = false;
                 _remoteSource = true;
                 _searchField.RemoteMode = true;
-                _remote.Queue.ResumeImports();
+                _remote.ActivateImports();
                 _needsNavigationSchemeRefresh = true;
                 UpdateSearch(true);
             }
@@ -246,6 +246,13 @@ namespace YARG.Menu.MusicLibrary
             if (_remoteQueueView)
             {
                 list.Add(new RemoteLibraryViewType("manage", "Charting settings", "", OpenChartingSettings));
+                list.Add(new RemoteLibraryViewType("pause", _remote.Queue.ImportsPaused ? "Resume downloads" : "Pause downloads",
+                    "Imports continue while playing", () =>
+                    {
+                        if (_remote.Queue.ImportsPaused) _remote.Queue.ResumeImports();
+                        else _remote.Queue.PauseImports();
+                        RemoteChanged();
+                    }));
                 for (int i = jobs.Length - 1; i >= 0; i--)
                     list.Add(RemoteTrackRow(jobs[i].Track, jobs[i]));
                 if (recovering)
@@ -511,11 +518,6 @@ namespace YARG.Menu.MusicLibrary
             if (!focused) StopRemotePreview();
         }
 
-        private void OnApplicationQuit()
-        {
-            if (_remoteSource) _remote.Queue.PauseImports();
-        }
-
         private static string ModelName(ImportJob job) => string.IsNullOrWhiteSpace(job.ModelLabel) ? "chart model" : job.ModelLabel;
 
         private static bool CanRetry(ImportJob job) => job.Stage is ImportStage.Failed or ImportStage.Cancelled or ImportStage.Interrupted;
@@ -525,7 +527,6 @@ namespace YARG.Menu.MusicLibrary
             StopRemotePreview();
             _remoteSource = false;
             _searchField.RemoteMode = false;
-            _remote.Queue.PauseImports();
             _remotePreviewWarmup?.Cancel();
             _remotePlaybackView = null;
             _remoteQueueView = false;
@@ -1140,10 +1141,11 @@ namespace YARG.Menu.MusicLibrary
 
         private void EnableRemoteLibrary()
         {
+            _remote ??= RemoteLibraryRuntime.Existing;
             if (_remote == null) return;
             _remote.Queue.Changed -= RemoteChanged;
             _remote.Queue.Changed += RemoteChanged;
-            if (_remoteSource) _remote.Queue.ResumeImports();
+            if (_remoteSource) _remote.ActivateImports();
             RemoteChanged();
         }
         private void DisableRemoteLibrary()
@@ -1155,7 +1157,6 @@ namespace YARG.Menu.MusicLibrary
             if (_remote != null)
             {
                 _remote.Queue.Changed -= RemoteChanged;
-                if (_remoteSource) _remote.Queue.PauseImports();
             }
             _localChartCancellation?.Cancel();
             foreach (var art in _remoteArtwork.Values) { Destroy(art.texture); Destroy(art); }
