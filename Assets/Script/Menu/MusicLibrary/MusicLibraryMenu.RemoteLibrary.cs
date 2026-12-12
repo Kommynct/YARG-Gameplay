@@ -296,7 +296,7 @@ namespace YARG.Menu.MusicLibrary
                 ImportStage.Generation => string.IsNullOrWhiteSpace(job.Detail) ? "Generating chart" : job.Detail,
                 ImportStage.Packaging => "Saving song",
                 ImportStage.Registration => "Adding to library",
-                ImportStage.Completed => "Manage chart",
+                ImportStage.Completed => "Generated · Manage chart",
                 ImportStage.Failed => "Failed · View details",
                 ImportStage.Interrupted when job.ResumeOnOpen => "Paused",
                 _ => "Retry",
@@ -321,7 +321,7 @@ namespace YARG.Menu.MusicLibrary
                 _ => "Import details"
             };
             var song = job?.Stage == ImportStage.Completed ? FindRemoteSong(job.SongDirectory) : null;
-            return new RemoteLibraryViewType(track.Identity, track.Title, metadata,
+            return new RemoteLibraryViewType(track.Identity, job?.Stage == ImportStage.Completed ? "[AI] " + track.Title : track.Title, metadata,
                 () => ActivateRemoteTrack(track), side: status, art: () => GetRemoteArtwork(track),
                 secondaryAction: job?.Stage == ImportStage.Completed ? () => ManageRemoteSong(job) :
                     cancellable ? () => CancelRemoteImport(job) : canStartPreview ? () => ToggleRemotePreview(track) : null,
@@ -563,8 +563,9 @@ namespace YARG.Menu.MusicLibrary
                 {
                     if (job.UpdateOptions != null)
                     {
-                        ShowImportActions("Could not add difficulty", job.Error,
-                            ("Retry", () => PrepareRemoteImport(track, job)), ("Play saved chart", () => PlayRemoteSong(job)));
+                        ShowImportActions("Could not update chart", job.Error,
+                            ("Retry", () => PrepareRemoteImport(track, job)), ("Play saved chart", () => PlayRemoteSong(job)),
+                            ("Keep saved chart", () => _remote.Queue.KeepSavedChart(job.Id)));
                         return;
                     }
                     ShowImportActions("Could not import " + track.Title, job.Error,
@@ -590,11 +591,185 @@ namespace YARG.Menu.MusicLibrary
             new SongViewType(this, song).PrimaryButtonClick();
         }
 
+        private CancellationTokenSource _localChartCancellation;
+
+        internal void OpenSongChartActions(YARG.Core.Song.SongEntry song)
+        {
+            try
+            {
+                if (_localChartCancellation != null)
+                {
+                    ShowImportActions("Chart generation running", "Cancel the current generation before starting another.",
+                        ("Cancel generation", () => _localChartCancellation?.Cancel()));
+                    return;
+                }
+                _remote ??= RemoteLibraryRuntime.Instance;
+                _remote.Queue.Changed -= RemoteChanged;
+                _remote.Queue.Changed += RemoteChanged;
+                if (!_remote.Queue.Recovery.IsCompleted)
+                {
+                    ShowImportActions("Checking saved songs", "Wait for import recovery before editing charts.");
+                    return;
+                }
+                var managed = _remote.Queue.FindBySongDirectory(song.ActualLocation);
+                if (managed != null)
+                {
+                    if (managed.Stage == ImportStage.Completed) ManageRemoteSong(managed);
+                    else if (managed.UpdateOptions != null && CanRetry(managed))
+                        ShowImportActions("Chart update failed", managed.Error,
+                            ("Retry", () => PrepareRemoteImport(managed.Track, managed)),
+                            ("Keep saved chart", () => _remote.Queue.KeepSavedChart(managed.Id)));
+                    else ShowImportActions("Chart generation", "The saved chart can be played while its update is pending.");
+                    return;
+                }
+                var available = LocalChartGeneration.Available(song);
+                if (available.Length == 0)
+                {
+                    ShowImportActions("Chart generation unavailable",
+                        "Only missing lower five-fret guitar difficulties or previously generated difficulties in unpacked notes.chart songs can be edited. Manual notes are never replaced.");
+                    return;
+                }
+                var options = _remote.Settings.Generation.Copy();
+                options.Instruments = new[] { "five-fret-guitar" };
+                options.Difficulties = available.Where(level => LocalChartGeneration.SavedOptions(song, level) == null).ToArray();
+                if (options.Difficulties.Length == 0)
+                    options = LocalChartGeneration.SavedOptions(song, available[0]) ?? options;
+                ShowLocalChartOptions(song, options);
+            }
+            catch (Exception ex) { ReportImportError(ex); }
+        }
+
+        private void ShowLocalChartOptions(YARG.Core.Song.SongEntry song, GenerationOptions options)
+        {
+            var manager = DialogManager.Instance;
+            var dialog = manager.ShowList(SafeDialogText("Chart difficulties · " + song.Name.Original));
+            dialog.ClearButtons();
+            var available = LocalChartGeneration.Available(song);
+            var models = _remote.Plugins.Discover().Where(plugin => plugin.SupportsImportedChartSync)
+                .SelectMany(plugin => SongManagerTab.ImportModels(plugin).Where(model =>
+                    model.Instruments.Contains("five-fret-guitar")).Select(model => (Plugin: plugin, Model: model))).ToArray();
+            var selected = models.FirstOrDefault(pair => pair.Plugin.Id == options.PluginId && pair.Model.Id == options.ModelId);
+            if (selected.Model == null && models.Length != 0)
+            {
+                selected = models[0];
+                options.SelectModel(selected.Plugin, selected.Model);
+            }
+            options.Instruments = new[] { "five-fret-guitar" };
+            options.Difficulties = options.Difficulties.Intersect(available).ToArray();
+            void Reopen() => ShowLocalChartOptions(song, options);
+            void Button(string label, Action action) => dialog.AddNavigatableListButton(SafeDialogText(label), () =>
+            {
+                manager.ClearDialog();
+                try { action(); }
+                catch (Exception ex) { ReportImportError(ex); }
+            });
+            if (selected.Model != null)
+            {
+                var model = selected.Model;
+                options.Difficulties = options.Difficulties.Intersect(model.Difficulties).ToArray();
+                if (options.Difficulties.Length > 0)
+                    Button("Generate · " + string.Join(", ", options.Difficulties), () => ConfirmLocalGeneration(song, options.Copy(), selected.Plugin, model));
+                Button("Model: " + model.Label, () =>
+                    RemoteChartingOptionsMenu.Choose("Charting model", models.Select(pair => pair.Model.Label).ToArray(),
+                        index => { options.SelectModel(models[index].Plugin, models[index].Model); Reopen(); }, Reopen));
+                foreach (var level in available.Intersect(model.Difficulties))
+                {
+                    bool enabled = options.Difficulties.Contains(level);
+                    bool generated = LocalChartGeneration.SavedOptions(song, level) != null;
+                    Button((enabled ? "✓ " : "○ ") + level + (generated ? " · generated (replace)" : " · missing"), () =>
+                    {
+                        options.Difficulties = enabled ? options.Difficulties.Where(item => item != level).ToArray() :
+                            options.Difficulties.Append(level).ToArray();
+                        Reopen();
+                    });
+                    if (generated)
+                        Button("Load saved " + level + " settings", () => ShowLocalChartOptions(song, LocalChartGeneration.SavedOptions(song, level)));
+                }
+                if (model.Devices.Length > 0)
+                    Button("Device: " + RemoteChartingOptionsMenu.DeviceLabel(selected.Plugin, options.Device), () =>
+                        RemoteChartingOptionsMenu.Choose("Inference device",
+                            model.Devices.Select(device => RemoteChartingOptionsMenu.DeviceLabel(selected.Plugin, device)).ToArray(),
+                            index => { options.Device = model.Devices[index]; Reopen(); }, Reopen));
+                Button("Seed: " + options.Seed, () => RemoteChartingOptionsMenu.EditSeed(options, () => { }, Reopen));
+                if (model.AutochartOptionsVersion == 1)
+                    Button("Advanced Autochart options", () => RemoteChartingOptionsMenu.EditAdvanced(options, model, () => { }, Reopen));
+            }
+            else Button("Updated Autochart adapter required", () => ShowImportActions("Autochart",
+                "Launch the updated YARG build to install the bundled imported-sync adapter."));
+            Button("Cancel", () => { });
+            dialog.SelectFirstListButton();
+        }
+
+        private void ConfirmLocalGeneration(YARG.Core.Song.SongEntry song, GenerationOptions options, PluginManifest plugin, ChartModel model)
+        {
+            options.ValidateFor(model);
+            bool trust = !_remote.Plugins.IsTrusted(plugin);
+            bool license = plugin.CanInstallModelOnDemand && !_remote.Plugins.HasModelConsent(plugin, model);
+            var message = "Fretformer generates the selected difficulties from your local audio using the original tempo map. " +
+                "Manual difficulties, timing and audio are kept. An original chart backup is saved. Only previously generated difficulties may be replaced.";
+            if (trust) message += "\n\nEnable " + plugin.Id + " only if you trust its executable code.";
+            if (license) message += "\n\nModel license: " + model.License + ". " + model.Requirements;
+            ShowImportActions("Generate chart difficulties?", message, ("Generate", () =>
+            {
+                if (trust) _remote.Plugins.SetTrust(plugin, true);
+                if (license) _remote.Plugins.AcceptModelLicense(plugin, model);
+                if (trust || license) _remote.Save();
+                RunLocalChartGeneration(song, options).Forget();
+            }));
+        }
+
+        private async UniTaskVoid RunLocalChartGeneration(YARG.Core.Song.SongEntry song, GenerationOptions options)
+        {
+            if (_localChartCancellation != null) return;
+            using var cancellation = new CancellationTokenSource();
+            _localChartCancellation = cancellation;
+            var manager = DialogManager.Instance;
+            var dialog = manager.ShowMessage("Generating chart difficulties", SafeDialogText(song.Name.Original));
+            dialog.ClearButtons();
+            dialog.AddDialogButton("Menu.Common.Cancel", MenuData.Colors.CancelButton, () =>
+            {
+                cancellation.Cancel();
+                dialog.Message.text = "Cancelling generation…";
+            });
+            var progress = new Progress<string>(message =>
+            {
+                if (dialog != null && dialog.gameObject.activeInHierarchy)
+                    dialog.Message.text = SafeDialogText(message);
+            });
+            try
+            {
+                var runtime = _remote;
+                await Task.Run(() => LocalChartGeneration.Generate(song, options, runtime.Queue,
+                    runtime.Settings, runtime.Plugins,
+                    (stage, fraction) => ((IProgress<string>)progress).Report(stage + (fraction > 0 ? $" {fraction:P0}" : "")),
+                    cancellation.Token), cancellation.Token);
+                if (dialog != null && dialog.gameObject.activeInHierarchy) manager.ClearDialog();
+                ToastManager.ToastSuccess("Generated difficulties saved");
+                if (this != null && isActiveAndEnabled) RefreshSongs();
+                else SetReload(MusicLibraryReloadState.Full);
+            }
+            catch (OperationCanceledException) when (cancellation.IsCancellationRequested)
+            {
+                if (dialog != null && dialog.gameObject.activeInHierarchy) manager.ClearDialog();
+            }
+            catch (Exception ex)
+            {
+                if (dialog != null && dialog.gameObject.activeInHierarchy) manager.ClearDialog();
+                ReportImportError(ex);
+            }
+            finally { _localChartCancellation = null; }
+        }
+
         private void ManageRemoteSong(ImportJob job)
         {
             StopRemotePreview();
             var manager = DialogManager.Instance;
             var dialog = manager.ShowList(SafeDialogText(job.Track.Title));
+            dialog.AddNavigatableListButton("Regenerate chart…", () =>
+            {
+                manager.ClearDialog();
+                ShowRemoteImportOptions(job.Track, job.Options.Copy(), job.VideoMaxHeight, job);
+            });
             foreach (var difficulty in _remote.Queue.AvailableDifficulties(job))
             {
                 var label = char.ToUpperInvariant(difficulty[0]) + difficulty.Substring(1);
@@ -613,16 +788,16 @@ namespace YARG.Menu.MusicLibrary
             }, false);
         }
 
-        private void ShowRemoteImportOptions(RemoteTrack track, GenerationOptions options, int height)
+        private void ShowRemoteImportOptions(RemoteTrack track, GenerationOptions options, int height, ImportJob regenerate = null)
         {
             var manager = DialogManager.Instance;
-            var dialog = manager.ShowList(SafeDialogText("Import " + track.Title));
+            var dialog = manager.ShowList(SafeDialogText((regenerate == null ? "Import " : "Regenerate chart for ") + track.Title));
             dialog.ClearButtons();
             var models = _remote.Plugins.Discover().SelectMany(plugin =>
                 SongManagerTab.ImportModels(plugin).Select(model => (Plugin: plugin, Model: model))).ToArray();
             var selected = models.FirstOrDefault(pair => pair.Plugin.Id == options.PluginId && pair.Model.Id == options.ModelId);
 
-            void Reopen() => ShowRemoteImportOptions(track, options, height);
+            void Reopen() => ShowRemoteImportOptions(track, options, height, regenerate);
             void Button(string label, Action action) => dialog.AddNavigatableListButton(SafeDialogText(label), () =>
             {
                 manager.ClearDialog();
@@ -631,8 +806,14 @@ namespace YARG.Menu.MusicLibrary
             });
 
             if (selected.Model != null)
-                Button("Import now · " + string.Join(", ", options.Difficulties),
-                    () => PrepareRemoteImport(track, null, options, height));
+                Button((regenerate == null ? "Import now · " : "Regenerate · ") + string.Join(", ", options.Difficulties),
+                    () =>
+                    {
+                        if (regenerate == null) PrepareRemoteImport(track, null, options, height);
+                        else ShowImportActions("Replace generated chart?",
+                            "This replaces the generated notes with the selected model, difficulties and settings. Audio and video are kept. The saved chart remains if generation fails.",
+                            ("Regenerate", () => PrepareRemoteImport(track, regenerate, options, height, regenerateChart: true)));
+                    });
             Button("Model: " + (selected.Model?.Label ?? "Select a charting model"), () =>
                 RemoteChartingOptionsMenu.Choose("Charting model",
                     models.Select(pair => pair.Model.Label + (_remote.Plugins.IsTrusted(pair.Plugin) ? "" : " (requires trust)")).ToArray(),
@@ -673,21 +854,22 @@ namespace YARG.Menu.MusicLibrary
                 if (model.AutochartOptionsVersion == 1)
                     Button("Advanced Autochart options", () => RemoteChartingOptionsMenu.EditAdvanced(options, model, () => { }, Reopen));
             }
-            Button("Video quality: " + height + "p", () =>
+            if (regenerate == null) Button("Video quality: " + height + "p", () =>
             {
                 var heights = new[] { 480, 720, 1080, 1440, 2160 };
                 RemoteChartingOptionsMenu.Choose("Maximum video height", heights.Select(h => h + "p").ToArray(),
                     index => { height = heights[index]; Reopen(); }, Reopen);
             });
-            Button("Reset to saved defaults", () => ShowRemoteImportOptions(track, _remote.Settings.Generation.Copy(), _remote.Settings.VideoMaxHeight));
+            Button("Reset to saved defaults", () => ShowRemoteImportOptions(track, _remote.Settings.Generation.Copy(),
+                regenerate?.VideoMaxHeight ?? _remote.Settings.VideoMaxHeight, regenerate));
             Button("Cancel", () => { });
             dialog.SelectFirstListButton();
         }
 
-        private void PrepareRemoteImport(RemoteTrack track, ImportJob job, GenerationOptions requestedOptions = null, int? videoHeight = null)
+        private void PrepareRemoteImport(RemoteTrack track, ImportJob job, GenerationOptions requestedOptions = null, int? videoHeight = null, bool regenerateChart = false)
         {
             var settings = _remote.Settings;
-            var options = job?.Options ?? requestedOptions ?? settings.Generation;
+            var options = requestedOptions ?? job?.UpdateOptions ?? job?.Options ?? settings.Generation;
             var plugin = _remote.Plugins.Discover().FirstOrDefault(entry => entry.Id == options.PluginId)
                 ?? throw new InvalidOperationException("The selected charting plugin is unavailable. Choose a plugin in Charting settings.");
             var model = plugin.Models.FirstOrDefault(entry => entry.Id == options.ModelId)
@@ -695,7 +877,8 @@ namespace YARG.Menu.MusicLibrary
             options.ValidateFor(model);
             bool needsTrust = !_remote.Plugins.IsTrusted(plugin);
             bool needsLicense = plugin.CanInstallModelOnDemand && !_remote.Plugins.HasModelConsent(plugin, model);
-            bool needsDownload = !settings.DownloadPermissionConfirmed && !settings.LocalVideos.ContainsKey(track.Identity);
+            bool needsDownload = !regenerateChart && job?.UpdateOptions == null &&
+                !settings.DownloadPermissionConfirmed && !settings.LocalVideos.ContainsKey(track.Identity);
 
             void Start()
             {
@@ -704,7 +887,9 @@ namespace YARG.Menu.MusicLibrary
                 if (needsDownload) settings.DownloadPermissionConfirmed = true;
                 if (needsTrust || needsLicense || needsDownload) _remote.Save();
                 if (job == null) _remote.Queue.Enqueue(track, options, videoHeight);
+                else if (regenerateChart) _remote.Queue.Regenerate(job.Id, options);
                 else _remote.Queue.Retry(job.Id);
+                _remote.Queue.ResumeImports();
                 RemoteChanged();
             }
 
@@ -718,7 +903,8 @@ namespace YARG.Menu.MusicLibrary
             if (needsDownload) details.Add("Continue only if you have permission to download this video.");
             if (needsTrust) details.Add($"Enable {plugin.Id}. This plugin runs code on your computer. Continue if you trust it.");
             if (needsLicense) details.Add($"YARG will download {model.Label} ({model.License}) the first time it's needed. {model.Requirements}");
-            ShowImportActions("Import " + track.Title, string.Join("\n\n", details), ("Agree and import", Start));
+            ShowImportActions((regenerateChart || job?.UpdateOptions != null ? "Update chart for " : "Import ") + track.Title,
+                string.Join("\n\n", details), ("Agree and continue", Start));
         }
 
         private static string NormalizeSongFolder(string path) =>
@@ -903,6 +1089,7 @@ namespace YARG.Menu.MusicLibrary
                 _remote.Queue.Changed -= RemoteChanged;
                 if (_remoteSource) _remote.Queue.PauseImports();
             }
+            _localChartCancellation?.Cancel();
             foreach (var art in _remoteArtwork.Values) { Destroy(art.texture); Destroy(art); }
             _remoteArtwork.Clear(); _remoteArtworkUse.Clear(); _remoteArtworkFailed.Clear();
         }
