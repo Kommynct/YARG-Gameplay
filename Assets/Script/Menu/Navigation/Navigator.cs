@@ -109,7 +109,7 @@ namespace YARG.Menu.Navigation
 
         private readonly List<RepeatContext> _repeatInputs = new();
         private readonly List<NavigationHold> _holdInputs = new();
-        private readonly NavigationModifierState<YargPlayer> _modifier = new();
+        private readonly NavigationModifierState<(YargPlayer, MenuAction)> _modifier = new();
 
         private void ClearModifiers()
         {
@@ -127,7 +127,7 @@ namespace YARG.Menu.Navigation
         public bool UseModifier(YargPlayer player, MenuAction action)
         {
             return _schemeStack.TryPeek(out var scheme) && scheme.ReleaseModifier == action &&
-                _modifier.Use(player);
+                scheme.IsReleaseModifierAvailable && _modifier.Use((player, action));
         }
 
         public void StopVerticalRepeats() => StopVerticalRepeats(player: null, matchPlayer: false);
@@ -147,10 +147,17 @@ namespace YARG.Menu.Navigation
 
         private void ProcessModifier(NavigationScheme scheme, NavigationContext context, bool pressed)
         {
+            var key = (context.Player, context.Action);
             if (pressed)
             {
+                if (!scheme.IsReleaseModifierAvailable)
+                {
+                    _modifier.Suppress(key);
+                    return;
+                }
+
                 bool wasHeld = _modifier.AnyHeld;
-                if (_modifier.Press(context.Player))
+                if (_modifier.Press(key))
                 {
                     StopVerticalRepeats(context.Player);
                     if (!wasHeld)
@@ -161,7 +168,7 @@ namespace YARG.Menu.Navigation
                 return;
             }
 
-            if (_modifier.Release(context.Player, out bool used))
+            if (_modifier.Release(key, out bool used))
             {
                 StopVerticalRepeats(context.Player);
                 if (!_modifier.AnyHeld)
@@ -169,9 +176,13 @@ namespace YARG.Menu.Navigation
                     scheme.ReleaseModifierHeldChanged?.Invoke(false);
                 }
 
-                if (!used)
+                if (!used && _schemeStack.TryPeek(out var current) && ReferenceEquals(current, scheme) &&
+                    scheme.IsReleaseModifierAvailable)
                 {
-                    scheme.InvokeHoldOffFuncs(context);
+                    if (scheme.ReleaseModifierTapped != null)
+                        scheme.ReleaseModifierTapped();
+                    else
+                        scheme.InvokeHoldOffFuncs(context);
                 }
             }
         }
@@ -342,6 +353,10 @@ namespace YARG.Menu.Navigation
         {
             UpdateOtherTextFieldValidator();
             UpdateDesktopKeyboard();
+            if (_modifier.AnyHeld && _schemeStack.TryPeek(out var modifierScheme) &&
+                !modifierScheme.IsReleaseModifierAvailable)
+                ClearModifiers();
+
             if (ShouldBlockInputs())
             {
                 ClearTrackedInputs();
@@ -796,11 +811,16 @@ namespace YARG.Menu.Navigation
 
         private void ProcessInput(YargPlayer player, ref GameInput input)
         {
+            var modifierKey = (player, (MenuAction)input.Action);
             if (ShouldBlockInputs())
             {
                 ClearModifiers();
+                _modifier.ConsumeCancelled(modifierKey, input.Button);
                 return;
             }
+
+            if (_modifier.ConsumeCancelled(modifierKey, input.Button))
+                return;
 
             if (input.Button)
                 SetDesktopKeyboardMode(false);
@@ -824,6 +844,13 @@ namespace YARG.Menu.Navigation
 
             if (_schemeStack.TryPeek(out var scheme) && scheme.ReleaseModifier == action)
             {
+                if (!scheme.IsReleaseModifierAvailable && _modifier.AnyHeld)
+                {
+                    ClearModifiers();
+                    if (_modifier.ConsumeCancelled(modifierKey, input.Button))
+                        return;
+                }
+
                 ProcessModifier(scheme, context, input.Button);
                 return;
             }
