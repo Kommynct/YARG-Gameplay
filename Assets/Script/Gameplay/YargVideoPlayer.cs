@@ -340,6 +340,7 @@ public class YargVideoPlayer : MonoBehaviour
 
     public event Action<YargVideoPlayer> prepareCompleted;
     public event Action<YargVideoPlayer> seekCompleted;
+    public event Action<YargVideoPlayer> playbackFailed;
 
     // ─── Methods ───
 
@@ -365,6 +366,11 @@ public class YargVideoPlayer : MonoBehaviour
     public void Prepare()
     {
         _preparing = true;
+        _playbackFailed = false;
+        _playbackEnded = false;
+        _playRequested = false;
+        _hasPlayed = false;
+        int generation = ++_preparationGeneration;
         _unityPresentedTime = -1;
         _unitySeekDeadline = 0;
         _nextClockCorrection = 0;
@@ -470,14 +476,26 @@ public class YargVideoPlayer : MonoBehaviour
         _unityVideoPlayer.prepareCompleted -= OnUnityVideoPrepared;
         _unityVideoPlayer.seekCompleted -= OnUnitySeekCompleted;
         _unityVideoPlayer.errorReceived -= OnUnityVideoError;
+        _unityVideoPlayer.loopPointReached -= OnUnityVideoEnded;
+        _unityVideoPlayer.loopPointReached += OnUnityVideoEnded;
         _unityVideoPlayer.prepareCompleted += OnUnityVideoPrepared;
         _unityVideoPlayer.seekCompleted += OnUnitySeekCompleted;
         _unityVideoPlayer.errorReceived += OnUnityVideoError;
         _unityVideoPlayer.Prepare();
+        StartCoroutine(WatchUnityPreparation(generation));
+    }
+
+    private IEnumerator WatchUnityPreparation(int generation)
+    {
+        yield return new WaitForSecondsRealtime(15f);
+        if (_preparing && generation == _preparationGeneration)
+            MarkPlaybackFailed();
     }
 
     public void Play()
     {
+        if (_playbackFailed || _playbackEnded) return;
+        _playRequested = true;
 #if VLC_SUPPORTED
         if (usingVlc)
         {
@@ -511,6 +529,9 @@ public class YargVideoPlayer : MonoBehaviour
 
     public void Stop()
     {
+        _playRequested = false;
+        _hasPlayed = false;
+        _playbackEnded = false;
 #if VLC_SUPPORTED
         if (usingVlc)
         {
@@ -972,6 +993,7 @@ public class YargVideoPlayer : MonoBehaviour
 
     private void OnUnityVideoPrepared(VideoPlayer vp)
     {
+        if (_playbackFailed) return;
         _preparing = false;
         _unityVideoPlayer.prepareCompleted -= OnUnityVideoPrepared;
         YargLogger.LogInfo($"[YargVideoPlayer] Unity video prepared: {vp.width}x{vp.height}");
@@ -1051,8 +1073,22 @@ public class YargVideoPlayer : MonoBehaviour
         seekCompleted?.Invoke(this);
     }
 
+    private void OnUnityVideoEnded(VideoPlayer vp)
+    {
+        if (!vp.isLooping) _playbackEnded = true;
+    }
+
+    private void MarkPlaybackFailed()
+    {
+        if (_playbackFailed) return;
+        _preparing = false;
+        _playbackFailed = true;
+        playbackFailed?.Invoke(this);
+    }
+
     private void OnUnityVideoError(VideoPlayer vp, string message)
     {
         YargLogger.LogError(message);
+        MarkPlaybackFailed();
     }
 }

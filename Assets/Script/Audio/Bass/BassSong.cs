@@ -228,6 +228,8 @@ namespace YARG.Audio.BASS
 
         internal double FindIntroAudio() => _stemPipeline.FindIntroAudio();
 
+        internal double FindTrailingSilence() => _stemPipeline.FindTrailingSilence();
+
         public double AlignmentDelay => _stemPipeline.AlignmentDelay;
 
         private double TotalStreamDelay => AlignmentDelay + _playbackDelay;
