@@ -145,7 +145,7 @@ namespace YARG.Menu.MusicLibrary
         [SerializeField]
         private LayoutElement _helpBarSpacer;
 
-        public bool HasDesktopSearchOverlay => _popupMenu != null && _popupMenu.IsOpen;
+        public bool HasDesktopSearchOverlay => _popupMenu != null && _popupMenu.IsOpen && !_popupMenu.IsSectionPreview;
         private bool _persistentSectionNavigation;
 
         protected override int ExtraListViewPadding => 15;
@@ -464,15 +464,6 @@ namespace YARG.Menu.MusicLibrary
                     onHoldHandler: OpenFilters);
 
             bool enableSectionNavigation = !_remoteSource && MenuState == MenuState.Library;
-            NavigationScheme.Entry orangeEntry = _remoteSource
-                ? new NavigationScheme.Entry(MenuAction.Orange, "Menu.MusicLibrary.MoreOptions",
-                    () => CurrentSelection?.SecondaryTextClick())
-                : enableSectionNavigation
-                ? new NavigationScheme.Entry(MenuAction.Orange, "Menu.MusicLibrary.SectionNavigation",
-                    () => _popupMenu.gameObject.SetActive(true),
-                    onHoldOffHandler: ToggleSectionNavigation)
-                : new NavigationScheme.Entry(MenuAction.Orange, "Menu.MusicLibrary.MoreOptions",
-                    () => _popupMenu.gameObject.SetActive(true));
 
             var entries = new List<NavigationScheme.Entry>
             {
@@ -515,7 +506,7 @@ namespace YARG.Menu.MusicLibrary
                 new NavigationScheme.Entry(MenuAction.Red, "Menu.Common.Back", Back, hide: true),
                 yellowEntry,
                 blueEntry,
-                orangeEntry,
+                new NavigationScheme.Entry(MenuAction.Select, "Menu.MusicLibrary.MoreOptions", OpenMoreOptions),
                 new NavigationScheme.Entry(MenuAction.Search, "Menu.MusicLibrary.Search",
                     _searchField.Focus, hide: true),
                 new NavigationScheme.Entry(MenuAction.SelectArtist, "Menu.MusicLibrary.SelectArtist",
@@ -525,10 +516,14 @@ namespace YARG.Menu.MusicLibrary
             var scheme = new NavigationScheme(entries, false);
             if (enableSectionNavigation)
             {
+                entries.Add(new NavigationScheme.Entry(MenuAction.Orange, "Menu.MusicLibrary.SectionNavigation",
+                    ToggleSectionNavigation));
                 scheme.ReleaseModifier = MenuAction.Orange;
+                scheme.ReleaseModifierAvailable = () => CanNavigateSections;
+                scheme.ReleaseModifierTapped = ToggleSectionNavigation;
                 scheme.ReleaseModifierHeldChanged = _popupMenu.ShowSectionPreview;
                 scheme.VerticalDirectionsModifier = MenuAction.Orange;
-                scheme.ShowPersistentVerticalDirections = () => _persistentSectionNavigation;
+                scheme.ShowPersistentVerticalDirections = () => CanNavigateSections && _persistentSectionNavigation;
                 scheme.PopCallback = () => _persistentSectionNavigation = false;
             }
 
@@ -600,6 +595,8 @@ namespace YARG.Menu.MusicLibrary
 
             // Disable shortcuts if there are less than 2 sort headers in the viewlist
             HasSortHeaders = !_remoteSource && viewList.Count > 0 && _sortedSongs is not null && _sortedSongs.Length > 1;
+            if (!CanNavigateSections)
+                _persistentSectionNavigation = false;
 
             return viewList;
         }
@@ -1260,8 +1257,29 @@ namespace YARG.Menu.MusicLibrary
             }
         }
 
+        private bool CanNavigateSections => MenuState == MenuState.Library && !_remoteSource &&
+            HasSortHeaders && Shortcuts.Count > 1;
+
+        private void OpenMoreOptions()
+        {
+            if (IsNavigationSchemeBlocked())
+                return;
+
+            _persistentSectionNavigation = false;
+            Navigator.Instance.StopVerticalRepeats();
+            _popupMenu.ShowSectionPreview(false);
+
+            if (_remoteSource)
+                CurrentSelection?.SecondaryTextClick();
+            else
+                _popupMenu.Open();
+        }
+
         private bool IsSectionNavigation(YargPlayer player)
         {
+            if (!CanNavigateSections)
+                return false;
+
             if (Navigator.Instance.UseModifier(player, MenuAction.Orange))
             {
                 _persistentSectionNavigation = false;
@@ -1273,6 +1291,9 @@ namespace YARG.Menu.MusicLibrary
 
         private void ToggleSectionNavigation()
         {
+            if (!CanNavigateSections || IsNavigationSchemeBlocked())
+                return;
+
             _persistentSectionNavigation = !_persistentSectionNavigation;
             Navigator.Instance.StopVerticalRepeats();
         }
@@ -1379,9 +1400,9 @@ namespace YARG.Menu.MusicLibrary
                     CurrentSelection is SongViewType or PlaylistViewType,
                 DesktopShortcutAction.StartSetlist => (inLibrary || inPlaylist) &&
                     ShowPlaylist.Count > 0,
-                DesktopShortcutAction.OpenMoreOptions => inLibrary || inPlaylist,
+                DesktopShortcutAction.OpenMoreOptions => true,
                 DesktopShortcutAction.PreviousSection or DesktopShortcutAction.NextSection =>
-                    inLibrary && !_remoteSource && HasSortHeaders,
+                    CanNavigateSections,
                 _ => false
             };
         }
@@ -1425,15 +1446,12 @@ namespace YARG.Menu.MusicLibrary
                     return true;
 
                 case DesktopShortcutAction.OpenMoreOptions:
-                    if (_remoteSource)
-                        CurrentSelection?.SecondaryTextClick();
-                    else
-                        _popupMenu.gameObject.SetActive(true);
+                    OpenMoreOptions();
                     return true;
 
                 case DesktopShortcutAction.PreviousSection:
                 case DesktopShortcutAction.NextSection:
-                    if (MenuState != MenuState.Library || _remoteSource)
+                    if (!CanNavigateSections)
                         return false;
                     DesktopNavigateSection(action == DesktopShortcutAction.NextSection);
                     return true;
@@ -1457,7 +1475,7 @@ namespace YARG.Menu.MusicLibrary
 
         public void DesktopNavigateSection(bool next)
         {
-            if (MenuState != MenuState.Library || _remoteSource) return;
+            if (!CanNavigateSections) return;
             if (next)
                 GoToNextSection(forceSection: true);
             else
