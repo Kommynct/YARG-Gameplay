@@ -1024,6 +1024,17 @@ namespace YARG.RemoteLibrary
 
         private const long InferenceCacheBudget = 2L * 1024 * 1024 * 1024;
         private string InferenceCacheRoot => SafePath.Child(_settings.StorageRoot, "InferenceCache");
+        private string LocalInferenceCacheRoot => SafePath.Child(_settings.StorageRoot, "LocalInferenceCache");
+
+        private string GetLocalInferenceCache(string audioHash)
+        {
+            if (!Regex.IsMatch(audioHash ?? "", "^[a-f0-9]{64}$")) throw new InvalidDataException("Invalid local audio hash.");
+            var root = LocalInferenceCacheRoot;
+            Directory.CreateDirectory(root);
+            var directory = SafePath.Child(root, audioHash);
+            Directory.CreateDirectory(directory);
+            return directory;
+        }
 
         private string GetInferenceCache(ImportJob job)
         {
@@ -1043,9 +1054,9 @@ namespace YARG.RemoteLibrary
         }
 
         // All workers using this cache are serialized by the generation semaphore.
-        private void TrimInferenceCache(string touched)
+        private void TrimInferenceCache(string touched, bool local = false)
         {
-            var root = InferenceCacheRoot;
+            var root = local ? LocalInferenceCacheRoot : InferenceCacheRoot;
             if (!Directory.Exists(root)) return;
             try
             {
@@ -1054,8 +1065,8 @@ namespace YARG.RemoteLibrary
                 foreach (var path in Directory.EnumerateDirectories(root))
                 {
                     var id = Path.GetFileName(path);
-                    if (!Regex.IsMatch(id, "^[a-f0-9]{32}$") ||
-                        !File.Exists(SafePath.Child(JobsRoot, id + ".json"))) continue;
+                    if (local ? !Regex.IsMatch(id, "^[a-f0-9]{64}$") :
+                        !Regex.IsMatch(id, "^[a-f0-9]{32}$") || !File.Exists(SafePath.Child(JobsRoot, id + ".json"))) continue;
                     RejectTreeLinks(path);
                     long size = Directory.EnumerateFiles(path, "*", SearchOption.AllDirectories).Sum(file => new FileInfo(file).Length);
                     entries.Add((path, size, Directory.GetLastWriteTimeUtc(path)));
@@ -1064,7 +1075,7 @@ namespace YARG.RemoteLibrary
                 int count = entries.Count;
                 foreach (var entry in entries.OrderBy(entry => entry.LastUsed))
                 {
-                    if (total <= InferenceCacheBudget && count <= 16) break;
+                    if (total <= (local ? InferenceCacheBudget / 2 : InferenceCacheBudget) && count <= (local ? 8 : 16)) break;
                     RejectTreeLinks(entry.Path);
                     Directory.Delete(entry.Path, true);
                     total -= entry.Bytes;
@@ -1124,7 +1135,7 @@ namespace YARG.RemoteLibrary
         }
 
         internal async Task GenerateFromLocalAudio(GenerationOptions options, PluginManifest plugin, ChartModel model,
-            string output, string audio, string timing, string title, string artist, Action<string, double> progress, CancellationToken token)
+            string output, string audio, string audioHash, string timing, string title, string artist, Action<string, double> progress, CancellationToken token)
         {
             if (!plugin.SupportsImportedChartSync || !_plugins.IsTrusted(plugin))
                 throw new InvalidOperationException("Enable the updated Autochart adapter first.");
@@ -1132,8 +1143,14 @@ namespace YARG.RemoteLibrary
             progress?.Invoke("Waiting to chart", 0);
             await _generation.WaitAsync(token);
             Interlocked.Increment(ref _activeJobs);
+            string inferenceCache = null;
             try
             {
+                if (plugin.SupportsPersistentCache)
+                {
+                    TrimInferenceCache(null, local: true);
+                    inferenceCache = GetLocalInferenceCache(audioHash);
+                }
                 if (plugin.CanInstallModelOnDemand && !plugin.SupportsInlineModelSetup)
                     await _plugins.ManageModels(plugin, "ensureModel", model, progress, token);
                 var workerOptions = JObject.FromObject(options);
@@ -1145,6 +1162,7 @@ namespace YARG.RemoteLibrary
                     ["options"] = workerOptions, ["track"] = new JObject { ["Title"] = title, ["Artist"] = artist }
                 };
                 if (plugin.SupportsInlineModelSetup) request["licenseAccepted"] = _plugins.HasModelConsent(plugin, model);
+                if (inferenceCache != null) request["cacheDirectory"] = inferenceCache;
                 var result = await GenerateWithGameplayPriority(plugin, model, options.Device, request, workerOptions, progress, token);
                 var chart = SafePath.Child(output, (string)result["chartPath"] ?? "", true);
                 ChartValidation.Validate(chart, options);
@@ -1153,8 +1171,12 @@ namespace YARG.RemoteLibrary
             }
             finally
             {
-                Interlocked.Decrement(ref _activeJobs);
-                _generation.Release();
+                try { if (inferenceCache != null) TrimInferenceCache(inferenceCache, local: true); }
+                finally
+                {
+                    Interlocked.Decrement(ref _activeJobs);
+                    _generation.Release();
+                }
             }
         }
 
