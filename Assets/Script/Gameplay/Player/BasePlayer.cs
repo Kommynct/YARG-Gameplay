@@ -208,9 +208,9 @@ namespace YARG.Gameplay.Player
                 return;
             }
 
-            if (!GameManager.Rewinding)
+            if (!GameManager.Rewinding && !GameManager.PerformanceComplete)
             {
-                UpdateInputs(GameManager.InputTime);
+                UpdateInputs(GameManager.EngineInputTime);
             }
 
             UpdateVisuals(GameManager.VisualTime);
@@ -377,6 +377,11 @@ namespace YARG.Gameplay.Player
 
         protected void OnGameInput(ref GameInput input)
         {
+            if (GameManager.PerformanceComplete)
+            {
+                return;
+            }
+
             // Ignore completely if the song hasn't started yet or player failed
             if (!GameManager.Started || PlayerHasFailed || !IsActive)
             {
@@ -412,9 +417,13 @@ namespace YARG.Gameplay.Player
                 return;
             }
 
-            LastInputs[input.Action] = input;
-
             double adjustedTime = GameManager.GetInputTime(input.Time);
+            if (adjustedTime > GameManager.PerformanceEndTime)
+            {
+                return;
+            }
+
+            LastInputs[input.Action] = input;
             // Apply input offset
             adjustedTime += InputCalibration;
             input = new(adjustedTime, input.Action, input.Integer);
