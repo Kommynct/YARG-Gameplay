@@ -29,7 +29,8 @@ function contained(root, relative) {
   let current = path.resolve(root);
   for (const component of path.relative(current, result).split(path.sep)) {
     current = path.join(current, component);
-    if (fs.existsSync(current) && fs.lstatSync(current).isSymbolicLink()) throw Error('Symbolic link refused.');
+    try { if (fs.lstatSync(current).isSymbolicLink()) throw Error('Symbolic link refused.'); }
+    catch (error) { if (error.code !== 'ENOENT') throw error; }
   }
   return result;
 }
@@ -70,13 +71,30 @@ async function installRuntime() {
   await run(npm, ['install', '--omit=dev', '--no-audit', '--no-fund'], ROOT, null, { ONNXRUNTIME_NODE_INSTALL_CUDA: 'skip' });
   return { installed: true, sourceRevision: PIN };
 }
+function runtimeReady() {
+  if (Number(process.versions.node.split('.')[0]) < 24) return false;
+  try {
+    if (fs.readFileSync(path.join(UPSTREAM, '.git', 'HEAD'), 'utf8').trim() !== PIN) return false;
+    return Object.entries({ 'onnxruntime-node': '1.27.0', tar: '7.5.22', yauzl: '3.2.0' }).every(([name, version]) =>
+      JSON.parse(fs.readFileSync(path.join(ROOT, 'node_modules', name, 'package.json'), 'utf8')).version === version);
+  } catch { return false; }
+}
+function pinnedSource(relative, blob) {
+  let bytes = fs.readFileSync(contained(UPSTREAM, relative));
+  const identity = value => crypto.createHash('sha1').update('blob ' + value.length + '\0').update(value).digest('hex');
+  if (identity(bytes) !== blob && process.platform === 'win32')
+    bytes = Buffer.from(bytes.toString('utf8').replace(/\r\n/g, '\n'));
+  if (identity(bytes) !== blob) throw Error('Pinned Autochart source file changed: ' + relative);
+  return bytes.toString('utf8');
+}
+function pinnedJson(relative, blob) { return JSON.parse(pinnedSource(relative, blob)); }
 function source() {
   if (!fs.existsSync(path.join(UPSTREAM, 'engine', 'manifest.json'))) throw Error('Install the Autochart runtime first.');
   const head = fs.readFileSync(path.join(UPSTREAM, '.git', 'HEAD'), 'utf8').trim();
   if (head !== PIN) throw Error('Unrecognized Autochart source revision.');
   return {
-    engine: JSON.parse(fs.readFileSync(path.join(UPSTREAM, 'engine', 'manifest.json'))),
-    catalog: JSON.parse(fs.readFileSync(path.join(UPSTREAM, 'engine', 'catalog.json')))
+    engine: pinnedJson('engine/manifest.json', 'bf7b6b47fb0a35388b03df7f05f36f183f517a56'),
+    catalog: pinnedJson('engine/catalog.json', 'ec1e9002204efdbfeb1c2ce1914374768f84888c')
   };
 }
 function componentFor(modelId, catalog) {
@@ -84,48 +102,89 @@ function componentFor(modelId, catalog) {
   if (!component) throw Error('Unknown model id.');
   return component;
 }
+function componentPresent(root, component) {
+  return component.files.every(entry => {
+    try {
+      const stat = fs.lstatSync(contained(root, entry.path));
+      return stat.isFile() && stat.size === entry.size;
+    } catch { return false; }
+  });
+}
+function selectedComponentCatalog(catalog, component, pack) {
+  if (pack.components.length === 1) return { catalog, packId: pack.id };
+  const files = component.files.filter(file => file.source === 'remote');
+  const scoped = { ...pack, id: 'yarg-' + component.id, defaultGeneratorId: component.generatorIds[0],
+    label: pack.label + ' (chart generation only)', components: [component.id],
+    downloadBytes: files.reduce((sum, file) => sum + file.size, 0), downloadFileCount: files.length };
+  return { catalog: { ...catalog, packs: [...catalog.packs, scoped] }, packId: scoped.id };
+}
 async function models(p, install) {
   if (install) {
     if (p.licenseAccepted !== true)
       throw Error('Accept and comply with the model licenses before installing. See bundled notices and the upstream catalog.');
-    if (!fs.existsSync(path.join(UPSTREAM, 'engine', 'manifest.json')) ||
-        !fs.existsSync(path.join(ROOT, 'node_modules', 'onnxruntime-node', 'package.json')))
-      await installRuntime();
-  } else if (!fs.existsSync(path.join(UPSTREAM, 'engine', 'manifest.json'))) {
+    if (!runtimeReady()) await installRuntime();
+  } else if (!runtimeReady()) {
     const manifest = JSON.parse(await fsp.readFile(path.join(__dirname, 'plugin.json'), 'utf8'));
     return { models: manifest.Models.map(model => ({ id: model.Id, revision: model.Revision, installed: false })) };
   }
   const { engine, catalog } = source();
   if (!install) return { models: engine.generators.filter(g => !g.capabilities?.inpaint).map(g => {
     const component = componentFor(g.id, catalog);
-    return { id: g.id, revision: component.version, installed: component.files.every(f => fs.existsSync(contained(p.modelRoot, f.path))) };
+    return { id: g.id, revision: component.version, installed: componentPresent(p.modelRoot, component) };
   }) };
   const component = componentFor(p.modelId, catalog);
   const pack = catalog.packs.find(pack => pack.components?.includes(component.id));
   if (!pack) throw Error('No model pack provides this model.');
+  if (p.modelRevision != null && p.modelRevision !== component.version)
+    throw Error('Requested model revision differs from pinned catalog.');
   const { installAssets } = require(path.join(UPSTREAM, 'electron', 'assetInstaller.cjs'));
-  await installAssets({ modelsFolder: p.modelRoot }, { packId: pack.id,
-    onProgress: event => progress(event.phase || event.stage || 'model-install',
-      event.totalBytes ? event.downloadedBytes / event.totalBytes : 0) });
+  const selected = selectedComponentCatalog(catalog, component, pack);
+  // Use the upstream installer's supported catalog-path option. All original
+  // component URLs, checksums, licenses and attribution remain unchanged.
+  const staging = await fsp.mkdtemp(path.join(ROOT, 'catalog-'));
+  try {
+    const catalogPath = path.join(staging, 'catalog.json');
+    await fsp.writeFile(catalogPath, JSON.stringify(selected.catalog));
+    await installAssets({ modelsFolder: p.modelRoot }, { packId: selected.packId, pinnedCatalogPath: catalogPath,
+      onProgress: event => progress(event.phase || event.stage || 'model-install',
+        event.totalBytes ? event.downloadedBytes / event.totalBytes : 0) });
+  } finally { await fsp.rm(staging, { recursive: true, force: true }); }
   return { installed: true, modelId: p.modelId, revision: component.version };
 }
 async function verifyModel(p, component) {
   if (p.modelRevision !== component.version) throw Error('Requested model revision differs from pinned catalog.');
-  for (const entry of component.files.filter(f => f.source === 'remote')) {
+  for (const entry of component.files) {
     const file = contained(p.modelRoot, entry.path);
-    const stat = await fsp.stat(file);
-    if (stat.size !== entry.size) throw Error('Model size mismatch: ' + entry.path);
-    const hash = crypto.createHash('sha256');
-    for await (const data of fs.createReadStream(file)) hash.update(data);
-    if (hash.digest('hex') !== entry.sha256) throw Error('Model hash mismatch: ' + entry.path);
+    const stat = await fsp.lstat(file);
+    if (!stat.isFile() || stat.size !== entry.size || await hashFile(file) !== entry.sha256) {
+      const error = Error('Model integrity mismatch: ' + entry.path);
+      error.code = 'model_integrity';
+      throw error;
+    }
   }
+}
+async function prepareGenerationModel(p) {
+  if (!runtimeReady()) await models(p, true);
+  const { engine, catalog } = source();
+  const component = componentFor(p.modelId, catalog);
+  if (p.modelRevision !== component.version) throw Error('Requested model revision differs from pinned catalog.');
+  if (!componentPresent(p.modelRoot, component)) await models(p, true);
+  progress('verifying-model');
+  try { await verifyModel(p, component); }
+  catch (error) {
+    if (p.licenseAccepted !== true || !['model_integrity', 'ENOENT'].includes(error.code)) throw error;
+    progress('Repairing corrupt model files');
+    await models(p, true);
+    await verifyModel(p, component);
+  }
+  return { engine, component };
 }
 const MAX_CACHE_BYTES = 768 * 1024 * 1024;
 const MAX_CHART_BYTES = 16 * 1024 * 1024;
 const hashText = value => crypto.createHash('sha256').update(value).digest('hex');
 async function hashFile(file) {
   const hash = crypto.createHash('sha256');
-  for await (const data of fs.createReadStream(file)) hash.update(data);
+  for await (const data of fs.createReadStream(file, { highWaterMark: 1024 * 1024 })) hash.update(data);
   return hash.digest('hex');
 }
 async function atomicJson(file, data) {
@@ -137,7 +196,7 @@ async function atomicJson(file, data) {
 }
 async function cacheFiles(root) {
   let bytes = 0, count = 0;
-  const hashes = {};
+  const hashes = Object.create(null);
   async function walk(directory) {
     const entries = await fsp.readdir(directory, { withFileTypes: true });
     entries.sort((a, b) => a.name.localeCompare(b.name));
@@ -228,8 +287,88 @@ function resolveGeneration(options, generator, difficulty) {
     guidanceScale: controls.GuidanceScale, timingSmoothing: { enabled: controls.TimingSmoothing },
     knobs: controls.Knobs, ...(soloMarkers ? { solos: controls.Solos, forceSolo: controls.ForceSolo } : {}) };
 }
+// Local derivative of the exact pinned AGPL-3.0-or-later Autochart CLI.
+// The upstream checkout remains unchanged; one derived runner lives beside it
+// so relative imports and upstream session caching retain their semantics.
+async function batchEnginePath() {
+  const original = pinnedSource('engine/bin/autochart-engine.cjs', '804c65b1d5b26bf4c618608e6c353f0bdb8b2d3b');
+  const anchor = 'async function main() {\n  const [command, ...args] = process.argv.slice(2);';
+  if (original.split(anchor).length !== 2) throw Error('Pinned batch entry point changed.');
+  const modified = original.replace(anchor, 'async function main(argv) {\n  const [command, ...args] = argv;');
+  const entry = modified.lastIndexOf('if (require.main === module) main().then(');
+  if (entry < 0) throw Error('Pinned CLI entry point changed.');
+  const runner = '// Autochart-derived code, AGPL-3.0-or-later; upstream pin ' + PIN + '\n' +
+    modified.slice(0, entry).replace(/^#![^\n]*\n/, '') + `
+async function yargBatch() {
+  const input = require("node:readline").createInterface({ input: process.stdin, crlfDelay: Infinity });
+  for await (const line of input) {
+    const command = JSON.parse(line);
+    const result = await main(["generate", "--job", command.jobPath]);
+    emit({ type: "yarg_batch_result", id: command.id, status: result?.status });
+    if (result?.status !== "completed") return 1;
+  }
+  return 0;
+}
+yargBatch().then(finishProcess, error => {
+  emit({ type: "error", message: String(error.message || error) });
+  return finishProcess(1);
+});
+`;
+  const file = contained(UPSTREAM, 'engine/bin/.yarg-batch-v1.cjs');
+  const temp = file + '.' + crypto.randomUUID();
+  try {
+    await fsp.writeFile(temp, runner, { flag: 'wx' });
+    await fsp.rename(temp, file);
+  } finally { await fsp.rm(temp, { force: true }); }
+  return file;
+}
+function startBatchEngine(script, ffmpeg) {
+  const child = spawn(process.execPath, [script], { cwd: UPSTREAM, detached: false,
+    env: { ...process.env, AUTOCHART_FFMPEG_PATH: ffmpeg }, stdio: ['pipe', 'pipe', 'pipe'] });
+  children.add(child);
+  let pending = null, failure = null, tail = '';
+  function fail(error) {
+    failure = error;
+    if (pending) { const old = pending; pending = null; old.reject(error); }
+  }
+  child.on('error', fail);
+  child.stdin.on('error', fail);
+  child.stderr.on('data', data => { tail = (tail + data).slice(-8192); });
+  const output = readline.createInterface({ input: child.stdout, crlfDelay: Infinity });
+  output.on('line', line => {
+    let event;
+    try { event = JSON.parse(line); } catch { tail = (tail + line).slice(-8192); return; }
+    if (event.type === 'yarg_batch_result') {
+      if (!pending || pending.id !== event.id) {
+        fail(Error('Mismatched batch completion.'));
+        return;
+      }
+      const old = pending; pending = null;
+      if (event.status === 'completed') old.resolve();
+      else old.reject(Error('Batch difficulty failed.'));
+    } else if (pending) pending.onLine(line);
+  });
+  const exited = new Promise(resolve => child.on('close', code => {
+    children.delete(child);
+    fail(Error('Batch engine exited (' + code + '): ' + tail));
+    resolve(code);
+  }));
+  return {
+    run(jobPath, onLine) {
+      if (failure) return Promise.reject(failure);
+      if (pending) return Promise.reject(Error('Batch engine already has an active job.'));
+      return new Promise((resolve, reject) => {
+        const id = crypto.randomUUID();
+        pending = { id, onLine, resolve, reject };
+        child.stdin.write(JSON.stringify({ id, jobPath }) + '\n');
+      });
+    },
+    async close() { child.stdin.end(); return exited; },
+    async abort() { try { child.kill('SIGKILL'); } catch {} return exited; },
+  };
+}
 async function generate(p) {
-  const { engine, catalog } = source();
+  const { engine, component } = await prepareGenerationModel(p);
   const generator = engine.generators.find(g => g.id === p.modelId && !g.capabilities?.inpaint);
   if (!generator) throw Error('Selected model does not support generation from audio.');
   const options = p.options;
@@ -240,15 +379,10 @@ async function generate(p) {
   if (!['auto', 'cpu', 'webgpu', 'cuda'].includes(options.Device)) throw Error('Unsupported device.');
   if (!fs.existsSync(p.audioPath)) throw Error('Input audio missing.');
   for (const difficulty of options.Difficulties) resolveGeneration(options, generator, difficulty);
-  progress('verifying-model');
-  const component = componentFor(p.modelId, catalog);
-  await verifyModel(p, component);
   const all = new Map();
   const workspace = contained(p.outputDirectory, 'engine-work');
   await fsp.mkdir(workspace, { recursive: true });
-  const audioSha256 = crypto.createHash('sha256');
-  for await (const data of fs.createReadStream(p.audioPath)) audioSha256.update(data);
-  const digest = audioSha256.digest('hex');
+  const digest = await hashFile(p.audioPath);
   const persistent = typeof p.cacheDirectory === 'string' && path.isAbsolute(p.cacheDirectory);
   const cacheRoot = persistent ? path.resolve(p.cacheDirectory) : workspace;
   await fsp.mkdir(cacheRoot, { recursive: true });
@@ -266,9 +400,12 @@ async function generate(p) {
   if (cache.reusable) progress('Reusing verified inference preprocessing');
   const demucsSafety = require(path.join(UPSTREAM, 'electron/demucsWorkspace.cjs'));
   const demucsWorkspace = await demucsSafety.resolveDemucsWorkspace(cacheDir, digest, 'demucs_default');
+  let batch = null;
+  const tryBatch = options.Device === 'cpu' && options.Difficulties.length > 1 && process.env.YARG_AUTOCHART_BATCH === '1';
+  try {
   for (const [index, difficulty] of options.Difficulties.entries()) {
     const resolved = resolveGeneration(options, generator, difficulty);
-    const chartKey = hashText(JSON.stringify([scope, options.Device, resolved, p.track.Title, p.track.Artist]));
+    const chartKey = hashText(JSON.stringify([scope, p.requestedDevice || options.Device, resolved, p.track.Title, p.track.Artist]));
     let parts = await readCachedChart(charts, chartKey, difficulty);
     if (!parts) {
     const out = contained(workspace, difficulty);
@@ -284,17 +421,35 @@ async function generate(p) {
       engine: { modelsFolder: p.modelRoot }, createdAt: Date.now() };
     const jobPath = contained(out, 'job.json');
     await fsp.writeFile(jobPath, JSON.stringify(job));
-    await run(process.execPath, [path.join(UPSTREAM, 'engine/bin/autochart-engine.cjs'), 'generate', '--job', jobPath], UPSTREAM,
-      line => { try {
-        const event = JSON.parse(line);
-        if (event.type === 'runtime_fallback') {
-          progress(difficulty + ': ' + String(event.from || 'GPU') + ' → CPU (runtime fallback)', index / options.Difficulties.length);
-          return;
-        }
-        if (event.type === 'stage') progress(difficulty + ': ' + (event.stage || event.type) +
-          (Number.isFinite(event.progress) ? ' ' + Math.round(event.progress * 100) + '%' : ''), index / options.Difficulties.length);
-      } catch {} },
-      { AUTOCHART_FFMPEG_PATH: p.ffmpegPath || 'ffmpeg' });
+    let lastPartial = 0;
+    const onLine = line => { try {
+      const event = JSON.parse(line);
+      if (event.type === 'runtime_fallback') {
+        progress(difficulty + ': ' + String(event.from || 'GPU') + ' → CPU (runtime fallback)', index / options.Difficulties.length);
+        return;
+      }
+      if (event.type === 'partial_chart' && Number.isFinite(event.committedBeats) && event.totalBeats > 0 && Date.now() - lastPartial >= 500) {
+        lastPartial = Date.now();
+        const fraction = Math.max(0, Math.min(1, event.committedBeats / event.totalBeats));
+        progress(difficulty + ': transcription ' + Math.round(fraction * 100) + '%', (index + fraction) / options.Difficulties.length);
+        return;
+      }
+      if (event.type === 'stage') progress(difficulty + ': ' + (event.stage || event.type) +
+        (event.device ? ' (' + event.device + ')' : '') + (event.cacheHit ? ' [cached]' : '') +
+        (Number.isFinite(event.progress) ? ' ' + Math.round(event.progress * 100) + '%' : ''), index / options.Difficulties.length);
+    } catch {} };
+    if (tryBatch && batch !== false) {
+      try {
+        if (!batch) batch = startBatchEngine(await batchEnginePath(), p.ffmpegPath || 'ffmpeg');
+        await batch.run(jobPath, onLine);
+      } catch (error) {
+        if (batch) await batch.abort();
+        batch = false;
+        progress('Batch engine unavailable; using isolated engine');
+      }
+    }
+    if (!batch) await run(process.execPath, [path.join(UPSTREAM, 'engine/bin/autochart-engine.cjs'), 'generate', '--job', jobPath], UPSTREAM,
+      onLine, { AUTOCHART_FFMPEG_PATH: p.ffmpegPath || 'ffmpeg' });
     const result = JSON.parse(await fsp.readFile(contained(out, 'result.json'), 'utf8'));
     if (result.status !== 'completed') throw Error(result.error?.message || 'Autochart did not complete.');
     const chartPath = result.chartPath;
@@ -315,6 +470,7 @@ async function generate(p) {
     all.set(name, parts.get(name));
     progress(difficulty + ': completed', (index + 1) / options.Difficulties.length);
   }
+  } finally { if (batch) await batch.close(); }
   if (!all.has('Song') || !all.has('SyncTrack')) throw Error('Invalid chart sections.');
   all.set('Song', all.get('Song').replace(/^\s*(MusicStream|GuitarStream|BassStream|RhythmStream|DrumStream)\s*=.*$/gm, '') + '\n  MusicStream = "song.ogg"\n');
   const output = contained(p.outputDirectory, 'notes.chart');
@@ -345,4 +501,4 @@ async function main() {
   catch (error) { emit({ type: 'error', message: String(error.message || error), code: 'autochart_failure' }); }
 }
 if (require.main === module) main().catch(error => { process.stderr.write(error.message + '\n'); process.exitCode = 1; });
-module.exports = { contained, blocks, resolveGeneration, openPreprocessingCache, sealPreprocessingCache, readCachedChart, saveCachedChart };
+module.exports = { contained, blocks, resolveGeneration, openPreprocessingCache, sealPreprocessingCache, readCachedChart, saveCachedChart, selectedComponentCatalog };
