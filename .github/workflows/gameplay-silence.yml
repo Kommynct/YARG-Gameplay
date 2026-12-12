@@ -1,0 +1,23 @@
+name: Gameplay silence and outro tests
+on:
+  push:
+    branches: [feature/skip-intro-silence, combined]
+    paths:
+      - 'Assets/Script/Audio/Bass/**'
+      - 'Assets/Script/Gameplay/**'
+      - 'Tests/Gameplay/**'
+      - '.github/workflows/gameplay-silence.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  gameplay:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+      - run: dotnet run --configuration Release --project Tests/Gameplay/Intro/Intro.Tests.csproj
+      - run: dotnet run --configuration Release --project Tests/Gameplay/Outro/Outro.Tests.csproj
