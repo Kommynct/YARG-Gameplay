@@ -443,6 +443,7 @@ namespace YARG.RemoteLibrary
                 var workspace = SafePath.Child(JobsRoot, job.Id);
                 if (Directory.Exists(workspace)) { RejectTreeLinks(workspace); Directory.Delete(workspace, true); }
                 RemoveIncoming(SafePath.Child(Path.GetDirectoryName(target), ".incoming-" + job.Id), job);
+                RemoveInferenceCache(job.Id);
                 File.Delete(SafePath.Child(JobsRoot, job.Id + ".json"));
                 _jobs.Remove(job);
             }
@@ -548,8 +549,7 @@ namespace YARG.RemoteLibrary
             var workspace = SafePath.Child(JobsRoot, job.Id);
             Directory.CreateDirectory(workspace); SafePath.RejectLinks(workspace);
             var package = SafePath.Child(workspace, "package");
-            if (Directory.Exists(package)) { RejectTreeLinks(package); Directory.Delete(package, true); }
-            Directory.CreateDirectory(package);
+            if (Directory.Exists(package)) RejectTreeLinks(package);
             await _downloads.WaitAsync(token);
             string video;
             try
@@ -558,12 +558,7 @@ namespace YARG.RemoteLibrary
                 video = await _acquisition.Acquire(job.Track, workspace, (s, p) => Report(job, p, s), token, job.VideoMaxHeight);
             }
             finally { _downloads.Release(); }
-            Transition(job, ImportStage.Preparation);
-            await _mediaPreparation.WaitAsync(token);
-            PreparedMedia media;
-            try { media = await _preparation.Prepare(video, package, token, (s, p) => Report(job, p, s), job.VideoMaxHeight); }
-            finally { _mediaPreparation.Release(); }
-            await Generate(job, job.Options, plugin, model, package, Path.Combine(package, "song.ogg"), token);
+            var media = await PrepareAndGenerate(job, plugin, model, video, workspace, package, token);
             Transition(job, ImportStage.Packaging);
             token.ThrowIfCancellationRequested();
             File.WriteAllText(SafePath.Child(package, "song.ini"),
@@ -583,6 +578,149 @@ namespace YARG.RemoteLibrary
             try { RejectTreeLinks(workspace); Directory.Delete(workspace, true); }
             catch (IOException) { /* Retain removable scratch if a tool still holds a handle. */ }
             Transition(job, ImportStage.Registration);
+        }
+
+        private async Task<PreparedMedia> PrepareAndGenerate(ImportJob job, PluginManifest plugin, ChartModel model,
+            string video, string workspace, string package, CancellationToken token)
+        {
+            Transition(job, ImportStage.Preparation);
+            bool overlap = plugin.SupportsEarlyAudioGeneration && Environment.ProcessorCount >= 4 &&
+                _prioritizeGameplay?.Invoke() != true;
+            if (!overlap)
+            {
+                await _mediaPreparation.WaitAsync(token);
+                PreparedMedia media;
+                try { media = await PrepareCheckpoint(job, video, workspace, package, token); }
+                finally { _mediaPreparation.Release(); }
+                await GenerateCheckpoint(job, plugin, model, workspace, package, token);
+                return media;
+            }
+
+            using var cancellation = CancellationTokenSource.CreateLinkedTokenSource(token);
+            var audioReady = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+            async Task<PreparedMedia> PrepareMedia()
+            {
+                try
+                {
+                    await _mediaPreparation.WaitAsync(cancellation.Token);
+                    try
+                    {
+                        return await PrepareCheckpoint(job, video, workspace, package, cancellation.Token,
+                            () => audioReady.TrySetResult(true));
+                    }
+                    finally { _mediaPreparation.Release(); }
+                }
+                catch { cancellation.Cancel(); throw; }
+                finally { audioReady.TrySetResult(false); }
+            }
+            var preparation = PrepareMedia();
+            async Task GenerateAudio()
+            {
+                if (!await audioReady.Task) return;
+                cancellation.Token.ThrowIfCancellationRequested();
+                try
+                {
+                    await GenerateCheckpoint(job, plugin, model, workspace, package, cancellation.Token);
+                    if (!preparation.IsCompleted) Transition(job, ImportStage.Preparation);
+                }
+                catch { cancellation.Cancel(); throw; }
+            }
+            var generation = GenerateAudio();
+            await Task.WhenAll(preparation, generation);
+            return await preparation;
+        }
+
+        private static readonly string[] MediaFiles = { "song.ogg", "video.webm", "album.jpg" };
+
+        private static JObject ReadCheckpoint(string file)
+        {
+            if (!File.Exists(file)) return null;
+            try { return JObject.Parse(File.ReadAllText(file)); }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException) { return null; }
+        }
+
+        private static bool VerifyHashes(string directory, JObject hashes, IEnumerable<string> names)
+        {
+            if (hashes == null) return false;
+            try
+            {
+                return names.All(name => (string)hashes[name] == SafePath.FileHash(SafePath.Child(directory, name, true)));
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return false; }
+        }
+
+        private async Task<PreparedMedia> PrepareCheckpoint(ImportJob job, string video, string workspace, string package,
+            CancellationToken token, Action audioReady = null)
+        {
+            token.ThrowIfCancellationRequested();
+            var marker = SafePath.Child(workspace, "prepared.json");
+            var sourceHash = SafePath.FileHash(video);
+            var ffmpeg = WorkerProcess.ResolveExecutable(_settings.FfmpegPath);
+            var ffprobe = WorkerProcess.ResolveExecutable(_settings.FfprobePath);
+            var encoder = new FileInfo(ffmpeg);
+            var probe = new FileInfo(ffprobe);
+            var key = SafePath.Hash("media-v1\n" + sourceHash + "\n" + AuthorizedVideoAcquisition.NormalizeVideoHeight(job.VideoMaxHeight) +
+                "\n" + ffmpeg + "\n" + encoder.Length + "\n" + encoder.LastWriteTimeUtc.Ticks +
+                "\n" + ffprobe + "\n" + probe.Length + "\n" + probe.LastWriteTimeUtc.Ticks);
+            var saved = ReadCheckpoint(marker);
+            if ((string)saved?["key"] == key && VerifyHashes(package, saved["files"] as JObject, MediaFiles))
+            {
+                var media = saved["media"]?.ToObject<PreparedMedia>();
+                if (media != null && media.DurationSeconds > 0 && media.DurationSeconds <= 7200 &&
+                    media.VideoStartMilliseconds <= 0 && media.VideoEndMilliseconds > 0 &&
+                    media.VideoEndMilliseconds <= 7201000)
+                {
+                    Report(job, 1, "Reusing verified prepared media", ImportStage.Preparation);
+                    audioReady?.Invoke();
+                    return media;
+                }
+            }
+            File.Delete(marker);
+            File.Delete(SafePath.Child(workspace, "generated.json"));
+            if (Directory.Exists(package)) { RejectTreeLinks(package); Directory.Delete(package, true); }
+            Directory.CreateDirectory(package);
+            var prepared = await _preparation.Prepare(video, package, token,
+                (s, p) => Report(job, p, s, ImportStage.Preparation), job.VideoMaxHeight, audioReady);
+            token.ThrowIfCancellationRequested();
+            SafePath.AtomicJson(marker, new JObject
+            {
+                ["key"] = key,
+                ["media"] = JObject.FromObject(prepared),
+                ["files"] = JObject.FromObject(MediaFiles.ToDictionary(name => name,
+                    name => SafePath.FileHash(SafePath.Child(package, name, true))))
+            });
+            return prepared;
+        }
+
+        private async Task GenerateCheckpoint(ImportJob job, PluginManifest plugin, ChartModel model, string workspace,
+            string package, CancellationToken token)
+        {
+            var marker = SafePath.Child(workspace, "generated.json");
+            var audio = SafePath.Child(package, "song.ogg", true);
+            var chart = SafePath.Child(package, "notes.chart");
+            var key = SafePath.Hash("chart-v1\n" + job.Fingerprint + "\n" + SafePath.FileHash(audio));
+            if (!_plugins.IsTrusted(plugin)) throw new InvalidOperationException("Selected chart plugin has not been trusted.");
+            var saved = ReadCheckpoint(marker);
+            if ((string)saved?["key"] == key && VerifyHashes(package, saved["files"] as JObject, new[] { "notes.chart" }))
+            {
+                try
+                {
+                    ChartValidation.Validate(chart, job.Options);
+                    _validateChart?.Invoke(chart, job.Options);
+                    Transition(job, ImportStage.Generation);
+                    Report(job, 1, "Reusing verified generated chart");
+                    return;
+                }
+                catch (Exception ex) when (ex is IOException or InvalidDataException or UnauthorizedAccessException) { }
+            }
+            File.Delete(marker);
+            await Generate(job, job.Options, plugin, model, package, audio, token);
+            token.ThrowIfCancellationRequested();
+            SafePath.AtomicJson(marker, new JObject
+            {
+                ["key"] = key,
+                ["files"] = new JObject { ["notes.chart"] = SafePath.FileHash(chart) }
+            });
         }
 
         private async Task UpdateChart(ImportJob job, string target, PluginManifest plugin, ChartModel model, CancellationToken token)
@@ -644,12 +782,73 @@ namespace YARG.RemoteLibrary
             return true;
         }
 
+        private const long InferenceCacheBudget = 2L * 1024 * 1024 * 1024;
+        private string InferenceCacheRoot => SafePath.Child(_settings.StorageRoot, "InferenceCache");
+
+        private string GetInferenceCache(ImportJob job)
+        {
+            var root = InferenceCacheRoot;
+            Directory.CreateDirectory(root);
+            var directory = SafePath.Child(root, job.Id);
+            Directory.CreateDirectory(directory);
+            return directory;
+        }
+
+        private void RemoveInferenceCache(string id)
+        {
+            var directory = SafePath.Child(InferenceCacheRoot, id);
+            if (!Directory.Exists(directory)) return;
+            RejectTreeLinks(directory);
+            Directory.Delete(directory, true);
+        }
+
+        // All workers using this cache are serialized by the generation semaphore.
+        private void TrimInferenceCache(string touched)
+        {
+            var root = InferenceCacheRoot;
+            if (!Directory.Exists(root)) return;
+            try
+            {
+                if (touched != null && Directory.Exists(touched)) Directory.SetLastWriteTimeUtc(touched, DateTime.UtcNow);
+                var entries = new List<(string Path, long Bytes, DateTime LastUsed)>();
+                foreach (var path in Directory.EnumerateDirectories(root))
+                {
+                    var id = Path.GetFileName(path);
+                    if (!Regex.IsMatch(id, "^[a-f0-9]{32}$") ||
+                        !File.Exists(SafePath.Child(JobsRoot, id + ".json"))) continue;
+                    RejectTreeLinks(path);
+                    long size = Directory.EnumerateFiles(path, "*", SearchOption.AllDirectories).Sum(file => new FileInfo(file).Length);
+                    entries.Add((path, size, Directory.GetLastWriteTimeUtc(path)));
+                }
+                long total = entries.Sum(entry => entry.Bytes);
+                int count = entries.Count;
+                foreach (var entry in entries.OrderBy(entry => entry.LastUsed))
+                {
+                    if (total <= InferenceCacheBudget && count <= 16) break;
+                    RejectTreeLinks(entry.Path);
+                    Directory.Delete(entry.Path, true);
+                    total -= entry.Bytes;
+                    count--;
+                }
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidDataException)
+            {
+                // Cache maintenance must not invalidate an already generated chart.
+            }
+        }
+
         private async Task Generate(ImportJob job, GenerationOptions options, PluginManifest plugin, ChartModel model, string output, string audio, CancellationToken token)
         {
             Transition(job, ImportStage.WaitingForChart);
             await _generation.WaitAsync(token);
+            string inferenceCache = null;
             try
             {
+                if (plugin.SupportsPersistentCache)
+                {
+                    TrimInferenceCache(null);
+                    inferenceCache = GetInferenceCache(job);
+                }
                 if (plugin.CanInstallModelOnDemand)
                 {
                     job.ModelLabel = model.Label;
@@ -665,13 +864,18 @@ namespace YARG.RemoteLibrary
                     ["modelRevision"] = model.Revision, ["ffmpegPath"] = _settings.FfmpegPath,
                     ["options"] = workerOptions, ["track"] = JObject.FromObject(job.Track)
                 };
+                if (inferenceCache != null) request["cacheDirectory"] = inferenceCache;
                 var result = await GenerateWithGameplayPriority(job, plugin, model, options.Device, request, workerOptions, token);
                 var chart = SafePath.Child(output, (string)result["chartPath"] ?? "", true);
                 ChartValidation.Validate(chart, options);
                 _validateChart?.Invoke(chart, options);
                 if (Path.GetFileName(chart) != "notes.chart") File.Copy(chart, SafePath.Child(output, "notes.chart"), true);
             }
-            finally { _generation.Release(); }
+            finally
+            {
+                try { if (inferenceCache != null) TrimInferenceCache(inferenceCache); }
+                finally { _generation.Release(); }
+            }
         }
 
         private async Task<JObject> GenerateWithGameplayPriority(ImportJob job, PluginManifest plugin, ChartModel model,
@@ -826,6 +1030,7 @@ namespace YARG.RemoteLibrary
                         var workspace = SafePath.Child(JobsRoot, job.Id);
                         if (Directory.Exists(workspace)) { RejectTreeLinks(workspace); Directory.Delete(workspace, true); }
                         RemoveIncoming(SafePath.Child(Path.GetDirectoryName(target), ".incoming-" + job.Id), job);
+                        RemoveInferenceCache(job.Id);
                         File.Delete(file);
                         continue;
                     }
@@ -896,10 +1101,11 @@ namespace YARG.RemoteLibrary
             lock (_gate) { job.Stage = stage; job.Progress = 0; job.Detail = ""; job.LastProgressWrite = 0; Save(job); }
             Changed?.Invoke();
         }
-        private void Report(ImportJob job, double value, string detail = "")
+        private void Report(ImportJob job, double value, string detail = "", ImportStage? onlyStage = null)
         {
             lock (_gate)
             {
+                if (onlyStage.HasValue && job.Stage != onlyStage.Value) return;
                 job.Progress = value; job.Detail = detail;
                 long now = Stopwatch.GetTimestamp();
                 if (now - job.LastProgressWrite >= Stopwatch.Frequency * 2)

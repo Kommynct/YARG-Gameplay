@@ -71,6 +71,7 @@ internal static class Program
         await TestImports(settings);
         await TestPerSongOptions(settings);
         await TestCompatiblePluginUpgrade(settings);
+        await TestImportCheckpoints(settings);
         await TestParallelAcquisition(settings);
         await TestPauseAndResumeImports(settings);
         await TestGpuSwitch(settings);
@@ -78,6 +79,7 @@ internal static class Program
         await TestSharedImports(settings);
         TestDestinationSettings();
         await TestOffsetPreparation(settings);
+        await TestEarlyAudioPreparation(settings);
         await TestLargeVideoPreparation(settings);
         if (args.Contains("--real-import")) await RealImport();
         if (args.Contains("--live-search"))
@@ -406,6 +408,13 @@ if(r.method==='installModel'||r.method==='updateModel'){if(p.modelRevision&&p.li
 if(r.method==='bad'){send({type:'result',id:'wrong',result:{}});return;}
 if(r.method==='hang'){setInterval(()=>{},1000);return;}
 if(r.method==='generate'){
+if(p.track.VideoId==='retrymedia1'||p.track.VideoId==='retrychart1'){
+const count=path.join(p.modelRoot,p.track.VideoId);
+const previous=fs.existsSync(count)?Number(fs.readFileSync(count,'utf8')):0;
+fs.writeFileSync(count,String(previous+1));
+if(p.track.VideoId==='retrymedia1'&&previous===0){send({type:'error',message:'fixture generation failure'});return;}
+if(p.track.VideoId==='retrychart1'&&previous===0)fs.mkdirSync(path.join(p.outputDirectory,'song.ini'));
+}
 if(p.options.Device==='webgpu'||(p.options.Device==='auto'&&p.track.VideoId==='auto-switc0')){send({type:'progress',stage:'gpu-fixture-running',fraction:0.1});setInterval(()=>{},1000);return;}
 send({type:'progress',stage:'test-generation',fraction:0.5});
 const sync='[Song]\n{\n Resolution = 192\n MusicStream = '+String.fromCharCode(34)+'song.ogg'+String.fromCharCode(34)+'\n}\n[SyncTrack]\n{\n 0 = B 120000\n}\n[Events]\n{\n}\n';
@@ -669,6 +678,64 @@ send({type:'error',message:'unsupported'});
         queue.MarkRegistered(job.Id);
     }
 
+    private static async Task TestImportCheckpoints(RemoteLibrarySettings settings)
+    {
+        var isolated = JsonConvert.DeserializeObject<RemoteLibrarySettings>(JsonConvert.SerializeObject(settings));
+        isolated.StorageRoot = Path.Combine(Root, "checkpoint-state");
+        var plugins = new ChartPlugins(isolated);
+        var original = Path.Combine(Root, "original.mkv");
+        var acquisition = new AuthorizedVideoAcquisition(isolated);
+        var queue = new SongImportQueue(isolated, plugins, acquisition, RemoteLibraryRuntime.ValidateChart);
+        await queue.Recovery;
+        foreach (var id in new[] { "retrymedia1", "retrychart1" })
+        {
+            var track = new RemoteTrack { VideoId = id, Title = id };
+            isolated.LocalVideos[track.Identity] = original;
+            var job = queue.Enqueue(track);
+            await WaitForCondition(() => queue.ActiveJobs == 0 && queue.FindByTrack(track).Stage == ImportStage.Failed);
+            var workspace = Path.Combine(isolated.StorageRoot, "Jobs", job.Id);
+            var package = Path.Combine(workspace, "package");
+            var mediaPath = Path.Combine(package, "video.webm");
+            var sourcePath = Path.Combine(workspace, "source.mkv");
+            var sourceTime = File.GetLastWriteTimeUtc(sourcePath);
+            var videoTime = File.GetLastWriteTimeUtc(mediaPath);
+            var videoHash = SafePath.FileHash(mediaPath);
+            var generated = Path.Combine(package, "notes.chart");
+            var chartHash = File.Exists(generated) ? SafePath.FileHash(generated) : null;
+            Check(File.Exists(Path.Combine(workspace, "source.receipt.json")) && File.Exists(Path.Combine(workspace, "prepared.json")),
+                "verified acquisition and media survive a later import failure");
+            if (id == "retrychart1")
+                Directory.Delete(Path.Combine(package, "song.ini"));
+            queue.Retry(job.Id);
+            await WaitFor(queue, ImportStage.Registration);
+            var complete = queue.FindByTrack(track);
+            Check(SafePath.FileHash(Path.Combine(complete.SongDirectory, "video.webm")) == videoHash &&
+                File.GetLastWriteTimeUtc(Path.Combine(complete.SongDirectory, "video.webm")) == videoTime,
+                "retry reuses the encoded video byte-for-byte without re-encoding");
+            Check(File.ReadAllText(Path.Combine(isolated.ModelRoot, id)) == (id == "retrychart1" ? "1" : "2"),
+                "retry invokes inference only if a validated completed chart was not available");
+            if (chartHash != null)
+                Check(SafePath.FileHash(Path.Combine(complete.SongDirectory, "notes.chart")) == chartHash,
+                    "packaging failure retains the exact generated chart");
+            queue.MarkRegistered(job.Id);
+        }
+        var localTrack = new RemoteTrack { VideoId = "localcache1", Title = "Local source cache" };
+        var localPath = Path.Combine(Root, "local-cache-original.mkv");
+        File.Copy(original, localPath, true);
+        isolated.LocalVideos[localTrack.Identity] = localPath;
+        var sourceWorkspace = Path.Combine(Root, "local-source-cache");
+        Directory.CreateDirectory(sourceWorkspace);
+        var source = await acquisition.Acquire(localTrack, sourceWorkspace, null, Token, 720);
+        var firstHash = SafePath.FileHash(source);
+        File.AppendAllText(source, "corrupt");
+        await acquisition.Acquire(localTrack, sourceWorkspace, null, Token, 720);
+        Check(SafePath.FileHash(source) == firstHash, "corrupt acquired media is replaced");
+        File.AppendAllText(localPath, "changed source");
+        await acquisition.Acquire(localTrack, sourceWorkspace, null, Token, 720);
+        Check(SafePath.FileHash(source) == SafePath.FileHash(localPath) && SafePath.FileHash(source) != firstHash,
+            "changed authorized local source invalidates acquisition cache");
+    }
+
     private sealed class ConcurrentAcquisition : IMediaAcquisition
     {
         public int Started;
@@ -894,6 +961,29 @@ send({type:'error',message:'unsupported'});
         Check(Math.Abs((double?)probe["streams"][0]["start_time"] ?? double.MaxValue) < 0.001,
             "copied video starts at the normalized timeline origin");
     }
+    private static async Task TestEarlyAudioPreparation(RemoteLibrarySettings settings)
+    {
+        var original = Path.Combine(Root, "delayed-video.mkv");
+        var sequential = Path.Combine(Root, "delayed-package");
+        var output = Path.Combine(Root, "early-audio-package");
+        Directory.CreateDirectory(output);
+        bool ready = false;
+        var prepared = await new MediaPreparation(settings).Prepare(original, output, Token, audioReady: () =>
+        {
+            Check(File.Exists(Path.Combine(output, "song.ogg")) && !File.Exists(Path.Combine(output, "video.webm")),
+                "audio is complete before overlapping video preparation begins");
+            ready = true;
+        });
+        Check(ready && Math.Abs(prepared.VideoStartMilliseconds + 500) <= 20,
+            "separate audio/video preparation preserves source delay");
+        async Task<string> Hash(string directory, string name) => await WorkerProcess.Run("ffmpeg", new[]
+        { "-nostdin", "-v", "error", "-i", Path.Combine(directory, name), "-f", "hash", "-" },
+            Root, null, null, Token, 30);
+        Check(await Hash(sequential, "song.ogg") == await Hash(output, "song.ogg") &&
+            await Hash(sequential, "video.webm") == await Hash(output, "video.webm"),
+            "split preparation preserves decoded audio and video exactly");
+    }
+
     private static async Task TestLargeVideoPreparation(RemoteLibrarySettings settings)
     {
         var original = Path.Combine(Root, "four-k.mkv");
