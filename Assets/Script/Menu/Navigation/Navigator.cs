@@ -191,6 +191,10 @@ namespace YARG.Menu.Navigation
 
         private void Update()
         {
+            if (_modifier.AnyHeld && _schemeStack.TryPeek(out var modifierScheme) &&
+                !modifierScheme.IsReleaseModifierAvailable)
+                ClearModifiers();
+
             if (ShouldBlockInputs())
             {
                 ClearTrackedInputs();
@@ -224,11 +228,16 @@ namespace YARG.Menu.Navigation
 
         private void ProcessInput(YargPlayer player, ref GameInput input)
         {
+            var modifierKey = (player, (MenuAction)input.Action);
             if (ShouldBlockInputs())
             {
                 ClearModifiers();
+                _modifier.ConsumeCancelled(modifierKey, input.Button);
                 return;
             }
+
+            if (_modifier.ConsumeCancelled(modifierKey, input.Button))
+                return;
 
             bool isTyping = input.Button && IsTextInputBlocking() && !IsPressedOnController(player, input.Action);
             if (isTyping) return;
@@ -252,6 +261,13 @@ namespace YARG.Menu.Navigation
 
             if (_schemeStack.TryPeek(out var scheme) && scheme.ReleaseModifier == action)
             {
+                if (!scheme.IsReleaseModifierAvailable && _modifier.AnyHeld)
+                {
+                    ClearModifiers();
+                    if (_modifier.ConsumeCancelled(modifierKey, input.Button))
+                        return;
+                }
+
                 ProcessModifier(scheme, context, input.Button);
                 return;
             }

@@ -5,5 +5,10 @@
   </PropertyGroup>
   <ItemGroup>
     <Compile Include="../../../Assets/Script/Menu/Navigation/NavigationModifierState.cs" />
+    <None Include="../../../Assets/Script/Menu/MusicLibrary/MusicLibraryMenu.cs" Link="MusicLibraryMenu.cs" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../../../Assets/Script/Menu/MusicLibrary/MusicLibraryMenu.Playlist.cs" Link="MusicLibraryMenu.Playlist.cs" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../../../Assets/Script/Menu/MusicLibrary/MusicLibraryPopupMenu.cs" Link="MusicLibraryPopupMenu.cs" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../../../Assets/Script/Menu/Navigation/Navigator.cs" Link="Navigator.cs" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../../../Assets/Script/Menu/Persistent/HelpBar.cs" Link="HelpBar.cs" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 </Project>
