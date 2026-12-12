@@ -254,18 +254,34 @@ namespace YARG.RemoteLibrary
         {
             track.Validate();
             var source = SafePath.Child(workspace, "source.mkv");
-            if (_settings.LocalVideos.TryGetValue(track.Identity, out var original))
+            var receipt = SafePath.Child(workspace, "source.receipt.json");
+            bool local = _settings.LocalVideos.TryGetValue(track.Identity, out var original);
+            if (!local && !_settings.DownloadPermissionConfirmed)
+                throw new InvalidOperationException("Download permission is required. Enable it only for videos you are authorized to download.");
+            var height = NormalizeVideoHeight(maxHeight == 0 ? _settings.VideoMaxHeight : maxHeight).ToString(CultureInfo.InvariantCulture);
+            var key = SafePath.Hash("source-v1\n" + track.Identity + "\n" + height + "\n" + (local ? Path.GetFullPath(original) : "remote"));
+            token.ThrowIfCancellationRequested();
+            if (TryReuseSource(source, receipt, key, local ? original : null))
             {
-                // User-selected files may be outside managed storage; copy bytes, never mutate the original.
-                using var input = File.OpenRead(original);
-                using var output = File.Create(source);
-                await input.CopyToAsync(output, 81920, token);
+                progress?.Invoke("Reusing verified original media", 1);
                 return source;
             }
-            if (!_settings.DownloadPermissionConfirmed)
-                throw new InvalidOperationException("Download permission is required. Enable it only for videos you are authorized to download.");
+            // An unreceipted final file must not be mistaken for an exact-video download.
+            // Leave yt-dlp's partial files available for its own resume logic.
+            File.Delete(receipt);
+            File.Delete(source);
+            if (local)
+            {
+                var temporary = SafePath.Child(workspace, "source.copy");
+                using (var input = File.OpenRead(original))
+                using (var output = File.Create(temporary))
+                    await input.CopyToAsync(output, 81920, token);
+                token.ThrowIfCancellationRequested();
+                File.Move(temporary, source);
+                SaveSourceReceipt(source, receipt, key);
+                return source;
+            }
             string resolvedId = null;
-            var height = NormalizeVideoHeight(maxHeight == 0 ? _settings.VideoMaxHeight : maxHeight).ToString(CultureInfo.InvariantCulture);
             var arguments = new List<string>
             {
                 "--ignore-config", "--no-playlist", "--progress", "--newline", "--no-warnings", "--no-simulate",
@@ -304,7 +320,29 @@ namespace YARG.RemoteLibrary
             if (resolvedId != track.VideoId) throw new InvalidDataException("Acquired media identity was not confirmed by yt-dlp.");
             if (!File.Exists(source) || new FileInfo(source).Length == 0)
                 throw new InvalidDataException("The original video was not acquired. No audio-only fallback is allowed.");
+            token.ThrowIfCancellationRequested();
+            SaveSourceReceipt(source, receipt, key);
             return source;
+        }
+
+        private static void SaveSourceReceipt(string source, string receipt, string key)
+        {
+            SafePath.AtomicJson(receipt, new JObject { ["key"] = key, ["sha256"] = SafePath.FileHash(source) });
+        }
+
+        private static bool TryReuseSource(string source, string receipt, string key, string original)
+        {
+            if (!File.Exists(source) || !File.Exists(receipt)) return false;
+            try
+            {
+                var saved = JObject.Parse(File.ReadAllText(receipt));
+                if ((string)saved["key"] != key) return false;
+                var hash = SafePath.FileHash(source);
+                return new FileInfo(source).Length > 0 && (string)saved["sha256"] == hash &&
+                    (original == null || SafePath.FileHash(original) == hash);
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or Newtonsoft.Json.JsonException)
+            { return false; }
         }
 
         internal static bool TryReadDownloadProgress(string line, out string detail, out double fraction)
@@ -350,7 +388,7 @@ namespace YARG.RemoteLibrary
         private readonly RemoteLibrarySettings _settings;
         public MediaPreparation(RemoteLibrarySettings settings) { _settings = settings; }
         public async Task<PreparedMedia> Prepare(string original, string output, CancellationToken token,
-            Action<string, double> progress = null, int maxHeight = 0)
+            Action<string, double> progress = null, int maxHeight = 0, Action audioReady = null)
         {
             var json = await WorkerProcess.Run(_settings.FfprobePath, new[]
             {
@@ -374,10 +412,22 @@ namespace YARG.RemoteLibrary
             var common = new[]
             {
                 "-nostdin", "-hide_banner", "-loglevel", "error", "-nostats", "-progress", "pipe:1",
-                "-filter_threads", "1", "-threads", "2", "-y", "-i", original,
-                "-map", "0:a:0", "-vn", "-af", "aresample=async=1:first_pts=0", "-c:a", "libvorbis", "-q:a", "5", audioPath,
-                "-map", "0:V:0", "-an"
+                "-filter_threads", "1", "-threads", "2", "-y", "-i", original
             };
+            var audioArguments = new[] { "-map", "0:a:0", "-vn", "-af", "aresample=async=1:first_pts=0",
+                "-c:a", "libvorbis", "-q:a", "5", audioPath };
+            var videoArguments = new[] { "-map", "0:V:0", "-an" };
+            // A plugin which explicitly supports early audio may begin charting while video is encoded.
+            if (audioReady != null)
+            {
+                progress?.Invoke("Preparing audio", 0);
+                await WorkerProcess.Run(_settings.FfmpegPath, common.Concat(audioArguments), output, null, null, token,
+                    7200, background: true, limitCpu: true, mediaWorker: true);
+                token.ThrowIfCancellationRequested();
+                audioReady();
+            }
+            var videoInput = audioReady == null ? common.Concat(audioArguments).Concat(videoArguments) :
+                common.Concat(videoArguments);
             var encode = new[]
             {
                 "-c:v", "libvpx", "-crf", "10", "-b:v", height > 1080 ? "8M" : "4M", "-deadline", "good", "-cpu-used", "4",
@@ -385,7 +435,7 @@ namespace YARG.RemoteLibrary
                 "-threads", "2"
             };
             Task Convert(bool copy) => WorkerProcess.Run(_settings.FfmpegPath,
-                common.Concat(copy ? new[] { "-c:v", "copy", "-avoid_negative_ts", "make_zero" } : encode).Append(videoPath),
+                videoInput.Concat(copy ? new[] { "-c:v", "copy", "-avoid_negative_ts", "make_zero" } : encode).Append(videoPath),
                 output, null, line =>
                 {
                     if (line.StartsWith("out_time_us=", StringComparison.Ordinal) && long.TryParse(line.Substring(12), out var time))
