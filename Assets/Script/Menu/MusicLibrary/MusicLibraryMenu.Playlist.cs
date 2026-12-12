@@ -368,8 +368,7 @@ namespace YARG.Menu.MusicLibrary
                 new NavigationScheme.Entry(MenuAction.Blue, "Menu.MusicLibrary.SortAndFilter",
                     OpenSortSelect, holdSeconds: MENU_HOLD_SECONDS,
                     onHoldHandler: OpenFilters),
-                new NavigationScheme.Entry(MenuAction.Orange, "Menu.MusicLibrary.MoreOptions",
-                    () => _popupMenu.gameObject.SetActive(true)),
+                new NavigationScheme.Entry(MenuAction.Select, "Menu.MusicLibrary.MoreOptions", OpenMoreOptions),
             }, false));
         }
 

@@ -25,6 +25,8 @@ namespace YARG.Menu.Persistent
         public MusicPlayer MusicPlayer { get; private set; }
 
         private readonly List<HelpBarButton> _buttons = new();
+        private NavigationScheme _modifierVisibilityScheme;
+        private bool _modifierVisible;
         private HelpBarButton _directionButton;
         private MenuAction? _verticalDirectionsModifier;
         private Func<bool> _showPersistentVerticalDirections;
@@ -59,12 +61,15 @@ namespace YARG.Menu.Persistent
 
         public void Reset()
         {
+            _modifierVisibilityScheme = null;
             ResetHelpBar();
             gameObject.SetActive(false);
         }
 
         public void SetInfoFromScheme(NavigationScheme scheme)
         {
+            _modifierVisibilityScheme = scheme.ReleaseModifier.HasValue ? scheme : null;
+            _modifierVisible = scheme.IsReleaseModifierAvailable;
             ResetHelpBar();
             _verticalDirectionsModifier = scheme.VerticalDirectionsModifier;
             _showPersistentVerticalDirections = scheme.ShowPersistentVerticalDirections;
@@ -120,7 +125,7 @@ namespace YARG.Menu.Persistent
                 }
 
                 // Don't create a button for hidden actions
-                if (entry.Hide)
+                if (entry.Hide || (entry.Action == scheme.ReleaseModifier && !_modifierVisible))
                 {
                     continue;
                 }
@@ -154,6 +159,10 @@ namespace YARG.Menu.Persistent
 
         private void Update()
         {
+            if (_modifierVisibilityScheme != null &&
+                _modifierVisible != _modifierVisibilityScheme.IsReleaseModifierAvailable)
+                SetInfoFromScheme(_modifierVisibilityScheme);
+
             if (_directionButton == null || _verticalDirectionsModifier is not { } modifier)
             {
                 return;
