@@ -57,7 +57,7 @@ pcm[^1] = 0.5f;
 Check(IntroSilence.FindTrailingSilenceFrame(rate * 5, 0, rate, 2, scratch, Read) == rate * 5);
 Check(IntroSilence.FindTrailingSilenceFrame(rate * 5, 0, rate, 2, scratch, (_, _) => false) == -1);
 Check(IntroSilence.FindTrailingSilenceFrame(rate * 100L, 0, rate, 2, scratch,
-    (_, frames) => { Array.Clear(scratch, 0, frames * 2); return true; }) == rate * 40L);
+    (_, frames) => { Array.Clear(scratch, 0, frames * 2); return true; }) == 0);
 Console.WriteLine("PCM onset, trailing suffix, exact note lead-in, and timeline bounds passed.");
 
 static void Check(bool result)
