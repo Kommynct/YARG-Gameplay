@@ -75,8 +75,7 @@ namespace YARG.Audio.BASS
         }
 
         // Read contiguous chunks backwards, but classify short windows from their end.
-        // A non-silent window is retained in its entirety. Limit pathological all-silent
-        // tracks to a proven suffix rather than making every load decode the whole file.
+        // A non-silent window is retained in its entirety.
         public static long FindTrailingSilenceFrame(long length, long minimumFrame, int frequency,
             int channels, float[] samples, Func<long, int, bool> read)
         {
@@ -86,9 +85,13 @@ namespace YARG.Audio.BASS
                 return -1;
             }
 
-            long minimum = Math.Min(length, Math.Max(minimumFrame, length - 60L * frequency));
-            int chunkFrames = Math.Min(frequency, samples.Length / channels);
+            long minimum = Math.Min(length, minimumFrame);
             int windowFrames = Math.Max(1, frequency / 20);
+            int chunkFrames = Math.Min(frequency, samples.Length / channels);
+            if (chunkFrames >= windowFrames)
+            {
+                chunkFrames -= chunkFrames % windowFrames;
+            }
             for (long end = length; end > minimum;)
             {
                 int frames = (int) Math.Min(chunkFrames, end - minimum);
@@ -110,6 +113,18 @@ namespace YARG.Audio.BASS
                 end = start;
             }
             return minimum;
+        }
+
+        public static bool CanSkipOutro(bool performanceComplete, bool videoPending, double trailingStart,
+            double audioLength, double heardPosition, double timelinePosition, double songSpeed)
+        {
+            // Require a genuine silent suffix and leave a short guard after its boundary
+            // for decoder and playback-clock uncertainty, in source seconds.
+            double guard = 0.1 * Math.Max(1, songSpeed);
+            return performanceComplete && !videoPending &&
+                double.IsFinite(trailingStart) && trailingStart >= 0 &&
+                trailingStart + guard < audioLength &&
+                Math.Min(heardPosition, timelinePosition) >= trailingStart + guard;
         }
 
         public static double GetLatestChartStart(double firstNoteTime, double noteLeadIn,

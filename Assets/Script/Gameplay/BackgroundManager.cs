@@ -60,7 +60,14 @@ namespace YARG.Gameplay
         private BackgroundType _type;
         private VenueSource _source;
 
+        private bool _videoSelectionPending = true;
+        private bool _videoSelected;
         private bool _videoStarted = false;
+
+        // A selected video can have a delayed start or temporarily stop playing while
+        // preparing/seeking. A file on disk alone is not a selected video.
+        public bool HasPendingVideoOutro => _videoSelectionPending ||
+            (_videoSelected && _videoPlayer != null && _videoPlayer.hasPendingPlayback);
         private bool _videoSeeking = false;
         private bool _videoSeekWaitForPause = false;
         private bool _videoWasPausedBeforeSeek = false;
@@ -95,6 +102,18 @@ namespace YARG.Gameplay
 #endif
         [SuppressMessage("Type Safety", "UNT0006", Justification = "UniTaskVoid is a compatible return type.")]
         private async UniTaskVoid Start()
+        {
+            try
+            {
+                await InitializeBackgroundAsync();
+            }
+            finally
+            {
+                _videoSelectionPending = false;
+            }
+        }
+
+        private async UniTask InitializeBackgroundAsync()
         {
             // We don't need to update unless we're using a video
             enabled = false;
@@ -814,10 +833,23 @@ namespace YARG.Gameplay
             }
 
             _videoPlayer.playerEnabled = true;
+            _videoPlayer.prepareCompleted -= OnVideoPrepared;
             _videoPlayer.prepareCompleted += OnVideoPrepared;
+            _videoPlayer.seekCompleted -= OnVideoSeeked;
             _videoPlayer.seekCompleted += OnVideoSeeked;
-            _videoPlayer.Prepare();
-            enabled = true;
+            _videoPlayer.playbackFailed -= OnVideoFailed;
+            _videoPlayer.playbackFailed += OnVideoFailed;
+            _videoSelected = true;
+            try
+            {
+                _videoPlayer.Prepare();
+                enabled = _videoPlayer.hasPendingPlayback;
+            }
+            catch
+            {
+                _videoSelected = false;
+                throw;
+            }
         }
 
         private void Update()
@@ -887,6 +919,8 @@ namespace YARG.Gameplay
         // it's finished preparing, such as the length
         private void OnVideoPrepared(YargVideoPlayer player)
         {
+            _videoStarted = false;
+            enabled = true;
             // Start time is considered set if it is greater than 25 ms in either direction
             // End time is only set if it is greater than 0
             // Video will only loop if its length is less than 85% of the song's length
@@ -954,6 +988,19 @@ namespace YARG.Gameplay
                 _venueOutput.gameObject.SetActive(true);
                 _venueFadeOverlay.CrossFadeAlpha(0f, FADE_DURATION, true);
             }
+        }
+
+        private void OnVideoFailed(YargVideoPlayer player)
+        {
+            player.playerEnabled = false;
+            enabled = false;
+            if (_videoSeeking && _videoSeekWaitForPause && SettingsManager.Settings.WaitForSongVideo.Value)
+            {
+                GameManager.OverrideResume();
+            }
+            _videoSeeking = false;
+            _videoSeekWaitForPause = false;
+            _videoWasPausedBeforeSeek = false;
         }
 
         public void SetTime(double songTime, bool waitForSeek = true)

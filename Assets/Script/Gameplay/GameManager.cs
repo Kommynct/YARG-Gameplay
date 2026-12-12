@@ -353,9 +353,10 @@ namespace YARG.Gameplay
             }
 
             // End song if needed (required for the [end] event)
-            if (_skipOutroConfirmed || _songRunner.SongTime >= SongLength)
+            bool skipOutro = _skipOutroConfirmed || CanSkipSilentOutro();
+            if (skipOutro || _songRunner.SongTime >= SongLength)
             {
-                if (EndSong(_skipOutroConfirmed))
+                if (EndSong(skipOutro))
                 {
                     return;
                 }
