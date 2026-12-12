@@ -1,4 +1,6 @@
 using System;
+using YARG.Audio.BASS;
+using YARG.Settings;
 using DG.Tweening;
 using YARG.Core.Audio;
 using YARG.Core.Input;
@@ -76,10 +78,24 @@ namespace YARG.Gameplay
                 }
             }
 
-            if (_songRunner.SongTime < SongLength)
+            if (_songRunner.SongTime < SongLength && !CanSkipSilentOutro())
             {
                 ToastManager.ToastInformation(Localize.Key("Gameplay.Notifications.SkipOutro"));
             }
+        }
+
+        private bool CanSkipSilentOutro()
+        {
+            if (!PerformanceComplete || IsPractice || IsReplay || GlobalVariables.State.PlayingWithReplay ||
+                Paused || Rewinding || PlayerHasFailed || !SettingsManager.Settings.SkipIntroSilence.Value ||
+                !double.IsFinite(_trailingAudioStart) || BackgroundManager.HasPendingVideoOutro)
+            {
+                return false;
+            }
+
+            return IntroSilence.CanSkipOutro(PerformanceComplete, false, _trailingAudioStart,
+                _mixer.Length, _mixer.GetPosition(),
+                _songRunner.GetAudioPlaybackTime(_songRunner.SongTime), SongSpeed);
         }
 
         private void OnOutroMenuInput(YargPlayer player, ref GameInput input)

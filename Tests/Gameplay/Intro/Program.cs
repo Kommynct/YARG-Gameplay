@@ -33,7 +33,32 @@ Equal(IntroSilence.GetStartPosition(8, 1, 18, 0, 0.5), 6.5);
 Equal(IntroSilence.GetLatestChartStart(7.730, 3, 0, 0, 0.07), 4.730);
 Equal(IntroSilence.GetLatestChartStart(7.730, 3, 0.1, 0.2, 0.07), 4.530);
 Equal(IntroSilence.GetLatestChartStart(7.730, 0.1, 0, 0, 0.2), 7.530);
-Console.WriteLine("PCM onset, exact note lead-in, and timeline bounds passed.");
+// Scan a synthetic stereo source backwards. Retain the complete final audible
+// window, including a quiet fade in only one channel.
+const int rate = 8000;
+var pcm = new float[rate * 5 * 2];
+var scratch = new float[rate * 2];
+for (int i = 0; i < rate * 2; i++)
+{
+    pcm[i * 2 + 1] = 0.000016f * MathF.Sin(i * 0.04f) * (1 - i / (float)(rate * 2));
+}
+int reads = 0;
+bool Read(long start, int frames)
+{
+    reads++;
+    Array.Copy(pcm, start * 2, scratch, 0, frames * 2);
+    return true;
+}
+long boundary = IntroSilence.FindTrailingSilenceFrame(rate * 5, 0, rate, 2, scratch, Read);
+Check(boundary <= rate * 2 && boundary >= rate * 1.8 && reads < 5);
+Array.Clear(pcm, 0, pcm.Length);
+Check(IntroSilence.FindTrailingSilenceFrame(rate * 5, rate, rate, 2, scratch, Read) == rate);
+pcm[^1] = 0.5f;
+Check(IntroSilence.FindTrailingSilenceFrame(rate * 5, 0, rate, 2, scratch, Read) == rate * 5);
+Check(IntroSilence.FindTrailingSilenceFrame(rate * 5, 0, rate, 2, scratch, (_, _) => false) == -1);
+Check(IntroSilence.FindTrailingSilenceFrame(rate * 100L, 0, rate, 2, scratch,
+    (_, frames) => { Array.Clear(scratch, 0, frames * 2); return true; }) == 0);
+Console.WriteLine("PCM onset, trailing suffix, exact note lead-in, and timeline bounds passed.");
 
 static void Check(bool result)
 {

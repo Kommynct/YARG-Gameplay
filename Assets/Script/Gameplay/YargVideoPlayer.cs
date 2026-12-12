@@ -28,6 +28,24 @@ public class YargVideoPlayer : MonoBehaviour
     private bool _isLooping = false;
     private bool _playerEnabled = true;
     private bool _preparing;
+    private bool _playbackFailed;
+    private bool _playbackEnded;
+    private bool _playRequested;
+    private bool _hasPlayed;
+    private int _preparationGeneration;
+
+    public bool hasPendingPlayback
+    {
+        get
+        {
+            if (!_playerEnabled || _playbackFailed || _playbackEnded) return false;
+#if VLC_SUPPORTED
+            if (_usingVLC && _playRequested && _hasPlayed && !_preparing &&
+                _vlcPlayer.CurrentState == LibVLCSharp.VLCState.Stopped) return false;
+#endif
+            return true;
+        }
+    }
     private const double MaximumUnityClockDrift = 0.5;
     private const double UnityClockCorrectionInterval = 1;
     private double _unityPresentedTime = -1;
@@ -118,6 +136,7 @@ public class YargVideoPlayer : MonoBehaviour
 #endif
         set
         {
+            _playbackEnded = false;
             YargLogger.LogFormatDebug("YargVideoPlayer::SetTime {0}", value);
 #if VLC_SUPPORTED
             if (_usingVLC && _vlcPlayer != null)
@@ -199,12 +218,18 @@ public class YargVideoPlayer : MonoBehaviour
 
     public event Action<YargVideoPlayer> prepareCompleted;
     public event Action<YargVideoPlayer> seekCompleted;
+    public event Action<YargVideoPlayer> playbackFailed;
 
     // ─── Methods ───
 
     public void Prepare()
     {
         _preparing = true;
+        _playbackFailed = false;
+        _playbackEnded = false;
+        _playRequested = false;
+        _hasPlayed = false;
+        int generation = ++_preparationGeneration;
         _unityPresentedTime = -1;
         _unitySeekDeadline = 0;
         _nextClockCorrection = 0;
@@ -237,14 +262,26 @@ public class YargVideoPlayer : MonoBehaviour
         _unityVideoPlayer.prepareCompleted -= OnUnityVideoPrepared;
         _unityVideoPlayer.seekCompleted -= OnUnitySeekCompleted;
         _unityVideoPlayer.errorReceived -= OnUnityVideoError;
+        _unityVideoPlayer.loopPointReached -= OnUnityVideoEnded;
+        _unityVideoPlayer.loopPointReached += OnUnityVideoEnded;
         _unityVideoPlayer.prepareCompleted += OnUnityVideoPrepared;
         _unityVideoPlayer.seekCompleted += OnUnitySeekCompleted;
         _unityVideoPlayer.errorReceived += OnUnityVideoError;
         _unityVideoPlayer.Prepare();
+        StartCoroutine(WatchUnityPreparation(generation));
+    }
+
+    private IEnumerator WatchUnityPreparation(int generation)
+    {
+        yield return new WaitForSecondsRealtime(15f);
+        if (_preparing && generation == _preparationGeneration)
+            MarkPlaybackFailed();
     }
 
     public void Play()
     {
+        if (_playbackFailed || _playbackEnded) return;
+        _playRequested = true;
 #if VLC_SUPPORTED
         if (_usingVLC && _vlcPlayer != null)
         {
@@ -271,6 +308,9 @@ public class YargVideoPlayer : MonoBehaviour
 
     public void Stop()
     {
+        _playRequested = false;
+        _hasPlayed = false;
+        _playbackEnded = false;
 #if VLC_SUPPORTED
         if (_usingVLC && _vlcPlayer != null)
         {
@@ -387,7 +427,10 @@ public class YargVideoPlayer : MonoBehaviour
 
     private void OnVLCStateChanged(LibVLCSharp.VLCState state)
     {
-        if (_usingVLC && state == LibVLCSharp.VLCState.Error)
+        if (!_usingVLC) return;
+        if (state == LibVLCSharp.VLCState.Playing)
+            _hasPlayed = true;
+        if (state == LibVLCSharp.VLCState.Error)
             RecoverVideoPlayback("VLC reported a video playback error.");
     }
 
@@ -453,6 +496,7 @@ public class YargVideoPlayer : MonoBehaviour
 
     private void OnUnityVideoPrepared(VideoPlayer vp)
     {
+        if (_playbackFailed) return;
         _preparing = false;
         _unityVideoPlayer.prepareCompleted -= OnUnityVideoPrepared;
         YargLogger.LogInfo($"[YargVideoPlayer] Unity video prepared: {vp.width}x{vp.height}");
@@ -471,8 +515,22 @@ public class YargVideoPlayer : MonoBehaviour
         seekCompleted?.Invoke(this);
     }
 
+    private void OnUnityVideoEnded(VideoPlayer vp)
+    {
+        if (!vp.isLooping) _playbackEnded = true;
+    }
+
+    private void MarkPlaybackFailed()
+    {
+        if (_playbackFailed) return;
+        _preparing = false;
+        _playbackFailed = true;
+        playbackFailed?.Invoke(this);
+    }
+
     private void OnUnityVideoError(VideoPlayer vp, string message)
     {
         YargLogger.LogError(message);
+        MarkPlaybackFailed();
     }
 }

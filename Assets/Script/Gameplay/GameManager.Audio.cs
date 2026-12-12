@@ -1,4 +1,6 @@
+using System;
 using System.Collections.Generic;
+using System.IO;
 using System.Linq;
 using System.Runtime.CompilerServices;
 using YARG.Audio.BASS;
@@ -93,18 +95,62 @@ namespace YARG.Gameplay
             }
         }
 
-        private sealed class IntroAudioAnalysis
+        private sealed class AudioSilenceAnalysis
         {
-            public readonly double Onset;
+            private string _stamp;
+            private bool _censored;
+            private double _onset;
+            private double _trailingStart = double.NaN;
 
-            public IntroAudioAnalysis(double onset)
+            public (double Onset, double TrailingStart) Get(BassSong song, string stamp, bool censored)
             {
-                Onset = onset;
+                lock (this)
+                {
+                    if (stamp == null || _stamp != stamp || _censored != censored ||
+                        !double.IsFinite(_trailingStart))
+                    {
+                        _onset = song.FindIntroAudio();
+                        _trailingStart = song.FindTrailingSilence();
+                        _stamp = stamp;
+                        _censored = censored;
+                    }
+                    return (_onset, _trailingStart);
+                }
             }
         }
 
-        private static readonly ConditionalWeakTable<SongEntry, IntroAudioAnalysis> IntroAudioCache = new();
+        private static readonly ConditionalWeakTable<SongEntry, AudioSilenceAnalysis> AudioSilenceCache = new();
         private double _introAudioOnset = double.NaN;
+        private double _trailingAudioStart = double.NaN;
+
+        private static string GetAudioSilenceStamp(SongEntry song)
+        {
+            // The chart hash alone does not identify audio. Cache only when the
+            // underlying package or flat song directory can be fingerprinted.
+            try
+            {
+                string location = song.ActualLocation;
+                if (File.Exists(location))
+                {
+                    return GetFileStamp(location);
+                }
+
+                if (Directory.Exists(location) && !Directory.EnumerateDirectories(location).Any())
+                {
+                    return string.Join("\n", Directory.EnumerateFiles(location)
+                        .OrderBy(path => path, StringComparer.Ordinal).Select(GetFileStamp));
+                }
+            }
+            catch (IOException) { }
+            catch (UnauthorizedAccessException) { }
+            return null;
+        }
+
+        private static string GetFileStamp(string path)
+        {
+            var file = new FileInfo(path);
+            return $"{file.FullName}\0{file.Length}\0{file.LastWriteTimeUtc.Ticks}";
+        }
         private enum IntroVisualState
         {
             PrimeHighways,
@@ -138,8 +184,9 @@ namespace YARG.Gameplay
 
             if (!isReplay && !IsPractice && SettingsManager.Settings.SkipIntroSilence.Value && _mixer is BassSong bassSong)
             {
-                _introAudioOnset = IntroAudioCache.GetValue(Song,
-                    _ => new IntroAudioAnalysis(bassSong.FindIntroAudio())).Onset;
+                var analysis = AudioSilenceCache.GetValue(Song, _ => new AudioSilenceAnalysis());
+                (_introAudioOnset, _trailingAudioStart) =
+                    analysis.Get(bassSong, GetAudioSilenceStamp(Song), censorAudio);
             }
 
             _backgroundStem = SongStem.Song;

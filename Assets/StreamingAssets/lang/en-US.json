@@ -2397,8 +2397,8 @@
                 "Description": "Require show songs to have at least Easy, Medium, Hard, and Expert difficulties"
             },
             "SkipIntroSilence": {
-                "Name": "Skip Silent Intros",
-                "Description": "Skip leading silence detected in the song audio."
+                "Name": "Skip Silent Intros and Outros",
+                "Description": "Skip leading silence and finish after the last playable note and audible sound, unless a background video is still playing."
             },
             "IntroAudioLeadIn": {
                 "Name": "Audio Lead-In (Seconds)",
