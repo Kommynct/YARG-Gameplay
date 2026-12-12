@@ -132,7 +132,7 @@ namespace YARG.Gameplay.Player
 
         private bool CanChangeDifficulty => !GameManager.IsReplay && !GameManager.IsPractice;
 
-        private bool CanOpenPlayerMenu => GetPlayerMenuItems().HasUsable();
+        private bool CanOpenPlayerMenu => !GameManager.PerformanceComplete && GetPlayerMenuItems().HasUsable();
 
         private bool IsStartBlocked => !IsActive || IsPlayerMenuOpen || !GameManager.CanPause;
 

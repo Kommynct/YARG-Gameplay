@@ -1,4 +1,5 @@
 ﻿using System;
+using YARG.Input;
 using System.Collections.Generic;
 using System.IO;
 using Cysharp.Threading.Tasks;
@@ -303,6 +304,9 @@ namespace YARG.Gameplay
             // Log constant values
             YargLogger.LogFormatDebug("Audio calibration: {0}, video calibration: {1}, song offset: {2}",
                 _songRunner.AudioCalibration, _songRunner.VideoCalibration, _songRunner.SongOffset);
+
+            UpdatePerformanceEndTime();
+            InputManager.MenuInput += OnOutroMenuInput;
 
             // Loaded, enable updates
             enabled = true;
