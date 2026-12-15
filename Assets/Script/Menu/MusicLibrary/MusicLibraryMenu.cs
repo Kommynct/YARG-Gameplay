@@ -147,6 +147,7 @@ namespace YARG.Menu.MusicLibrary
 
         public bool HasDesktopSearchOverlay => _popupMenu != null && _popupMenu.IsOpen && !_popupMenu.IsSectionPreview;
         private bool _persistentSectionNavigation;
+        private NavigationScheme _libraryNavigationScheme;
 
         protected override int ExtraListViewPadding => 15;
         protected override bool CanScroll => !_popupMenu.IsOpen || _popupMenu.IsSectionPreview;
@@ -187,7 +188,6 @@ namespace YARG.Menu.MusicLibrary
         private static bool _needsReload                  = false;
         protected      bool _needsNavigationSchemeRefresh = false;
         private        bool _setlistHadSongs;
-        private NavigationScheme _navigationScheme;
 
         protected virtual bool SearchAllowed => true;
 
@@ -412,9 +412,13 @@ namespace YARG.Menu.MusicLibrary
         // Public because PopupMenu may need to reset the navigation scheme
         public virtual void SetNavigationScheme()
         {
-            // Show mode sets its own navigation, don't overwrite
+            if (!isActiveAndEnabled) return;
+
+            // Show mode has its own scheme; restore it if this library was re-enabled.
             if (MenuState == MenuState.Show)
             {
+                if (_libraryNavigationScheme == null)
+                    SetShowNavigationScheme();
                 return;
             }
 
@@ -532,8 +536,8 @@ namespace YARG.Menu.MusicLibrary
 
         private void ReplaceNavigationScheme(NavigationScheme scheme)
         {
-            Navigator.Instance.ReplaceScheme(_navigationScheme, scheme);
-            _navigationScheme = scheme;
+            Navigator.Instance.ReplaceScheme(_libraryNavigationScheme, scheme);
+            _libraryNavigationScheme = scheme;
         }
 
         private NavigationScheme.Entry CreateGreenEntry()
@@ -1180,6 +1184,8 @@ namespace YARG.Menu.MusicLibrary
             PlayerContainer.PlayerAdded -= OnPlayersChanged;
             PlayerContainer.PlayerRemoved -= OnPlayersChanged;
 
+            var scheme = _libraryNavigationScheme;
+            _libraryNavigationScheme = null;
             if (Navigator.Instance == null) return;
 
             // Save state
@@ -1196,8 +1202,7 @@ namespace YARG.Menu.MusicLibrary
                 _hasSavedSelectionSnapshot = false;
             }
 
-            Navigator.Instance.RemoveScheme(_navigationScheme);
-            _navigationScheme = null;
+            Navigator.Instance.TryReplaceScheme(scheme, null);
 
             StopPreview();
         }
