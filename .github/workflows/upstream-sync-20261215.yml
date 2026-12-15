@@ -66,6 +66,36 @@ jobs:
                       return theirs + ours
                   if "entry.Action == scheme.ReleaseModifier && !_modifierVisible" in ours and not theirs.strip():
                       return ours
+              if path.endswith("/DifficultySelectMenu.cs") and "_difficultyGeneration?.Cancel();" in ours and "overshell.Close();" in theirs:
+                  return theirs + ours
+              if path.endswith("/SongView.cs"):
+                  if "var scoreInfoMode =" in ours and "bool showPercent =" in theirs:
+                      return theirs + re.sub(r"^.*var scoreInfoMode =.*\n", "", ours, flags=re.M)
+                  if "_instrumentDifficultyViewContainer.SetActive" in ours and "categoryMargin" in theirs:
+                      return theirs.replace("isHeader || isSong || scoreInfo", "isHeader || isSong || remoteTrack || scoreInfo")
+                  if "_remoteStarsVisibility" in ours and "SetStarsVisible" in theirs:
+                      return theirs.replace("isSong || starAmount", "isSong || remoteTrack || starAmount") + ours[ours.index("            if (_remoteStarsVisibility"): ]
+                  if "_buttonHelpLayout.preferredWidth" in ours and "_scoreText.enableAutoSizing" in theirs:
+                      return ours
+              if path.endswith("/HelpBar.cs") and "_activeScheme = scheme;" in ours and "_scheme = scheme;" in theirs:
+                  return ours
+              if path.endswith("/HelpBarButton.cs") and "SetDesktopHint" in ours and "_currentState = ButtonState.NONE;" in theirs:
+                  return theirs + ours
+              if path.endswith("/ProfileCenterPane.cs") and "preset.SupportedStyles" in ours and "for (int i = _enginePresetsByIndex.Count" in theirs:
+                  filter_code = ours[ours.index("            if (profile.GameMode"):ours.index("            // Solo Taps")]
+                  filter_code = filter_code.replace("                        RemoveDropdownOption(_themeDropdown, _themesByIndex, preset.Id);", """                    {
+                                  int index = _themesByIndex.IndexOf(preset.Id);
+                                  if (index >= 0)
+                                  {
+                                      _themesByIndex.RemoveAt(index);
+                                      _themeDropdown.options.RemoveAt(index);
+                                  }
+                              }""")
+                  return filter_code + theirs
+              if path.endswith("/ProfilesMenu.cs") and "bool desktopKeyboard" in ours and "GameMode.PartyVocals" in theirs:
+                  return theirs + ours[ours.index("            bool desktopKeyboard"):]
+              if path.endswith("/PresetsTab.cs") and "_ignoredPathUpdates.Clear();" in ours and "_ignoredPathContents.Clear();" in theirs:
+                  return theirs + "            CustomContentManager.ThemePresets.RefreshFolders();\n"
               return None
           
           conflicts = subprocess.check_output(["git", "diff", "--name-only", "--diff-filter=U"], text=True).splitlines()
@@ -94,6 +124,26 @@ jobs:
                   for chunk in unresolved:
                       print(chunk[:18000], flush=True)
               else:
+                  if path.endswith("/SongView.cs"):
+                      score = """            string scoreText = showScore ? viewType switch
+                      {
+                          SongViewType song when scoreInfo is not null => song.GetSideText(selected),
+                          RemoteLibraryViewType remote => remote.GetScoreText(selected),
+                          _ => null
+                      } : null;
+                      _scoreText.gameObject.SetActive(showScore && (isSong || (remoteTrack && scoreText != null)));
+                      _scoreText.enableAutoSizing = showScore && viewType is SongViewType songViewType &&
+                          scoreInfo is not null && songViewType.GetDisplayedScore() >= 10_000_000;
+                      if (!_scoreText.enableAutoSizing)
+                          _scoreText.fontSize = _scoreText.fontSizeMax;
+                      _scoreText.text = scoreText ?? string.Empty;
+          
+          """
+                      out, n = re.subn(r"            string scoreText = null;.*?(?=            // Keep the action and score columns)", lambda _: score, out, flags=re.S)
+                      assert n == 1, "Unexpected score layout"
+                      out = re.sub(r"(?<=_scoreLayout.preferredWidth = remoteTrack \? 120f : _scoreWidth;\n            \})\n            else\s*\{\s*_scoreText.text = string.Empty;\s*\}", "", out)
+                  if path.endswith("/HelpBar.cs") and "_activeScheme = scheme;" in out:
+                      out = out.replace("ResetHelpBar();\n            _verticalDirectionsModifier = scheme.VerticalDirectionsModifier;", "ResetHelpBar();\n            _scheme = scheme;\n            _verticalDirectionsModifier = scheme.VerticalDirectionsModifier;")
                   print("RESOLVED", path, flush=True)
                   p.write_bytes((out.replace("\n", "\r\n") if crlf else out).encode("utf-8"))
                   subprocess.run(["git", "add", "--", path], check=True)
@@ -133,12 +183,7 @@ jobs:
             fi
             echo "::endgroup::"
           done <<'BRANCHES'
-          feature/configurable-menu-repeat 0a61aa977b06841e748f0773d9468f0c76b9deac 0ddc66675b13b7abe514ab0e8c966407390d971f upstream
-          feature/early-song-completion 8443809f1f7e79f55899627cc3b03c4195efa41c cbf62f06a6f9ed88099a1cd1ed29a0b1d1fb625e fork
-          feature/immediate-section-navigation afd2e945e4034e6a2c232fae43959c6bfb33fc02 0ddc66675b13b7abe514ab0e8c966407390d971f upstream
-          feature/skip-intro-silence 9eda3005426e3337baf73937916ed8de8c98534c cbf62f06a6f9ed88099a1cd1ed29a0b1d1fb625e fork
           feature/guitar-note-themes 393a6e4f74c8ac5145fbcf774504dfedd5d23bb9 bc3889ed0c7c19292bd29ccc061420e6759d2df9 fork
           feature/combined-native-keyboard-ux 4087958dcb9d8baf6ccbd8455f7262ee9db810ac a340579c83d37030ed23468825ddcaa583196742 fork
-          combined 1c28d44eb63997229af593c090536e6834cbbe0e a340579c83d37030ed23468825ddcaa583196742 fork
           BRANCHES
           exit "$failed"
