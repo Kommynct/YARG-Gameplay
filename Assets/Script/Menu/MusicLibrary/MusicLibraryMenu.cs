@@ -1262,8 +1262,12 @@ namespace YARG.Menu.MusicLibrary
 
         private void OpenMoreOptions()
         {
+            YARG.Input.InputManager.TraceSelect($"OpenMoreOptions: state={MenuState}, remote={_remoteSource}, popupOpen={_popupMenu.IsOpen}, sectionPreview={_popupMenu.IsSectionPreview}, dialog={DialogManager.Instance != null && DialogManager.Instance.IsDialogShowing}");
             if (IsNavigationSchemeBlocked())
+            {
+                YARG.Input.InputManager.TraceSelect("OpenMoreOptions blocked");
                 return;
+            }
 
             _persistentSectionNavigation = false;
             Navigator.Instance.StopVerticalRepeats();
@@ -1273,6 +1277,7 @@ namespace YARG.Menu.MusicLibrary
                 CurrentSelection?.SecondaryTextClick();
             else
                 _popupMenu.Open();
+            YARG.Input.InputManager.TraceSelect($"OpenMoreOptions returned: popupOpen={_popupMenu.IsOpen}, activeInHierarchy={_popupMenu.gameObject.activeInHierarchy}");
         }
 
         private bool IsSectionNavigation(YargPlayer player)
