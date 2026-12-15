@@ -34,6 +34,10 @@ namespace YARG.Menu.MusicLibrary
         [SerializeField]
         private GameObject _instrumentDifficultyViewContainer;
         [SerializeField]
+        private HorizontalLayoutGroup _instrumentDifficultyLayout;
+        [SerializeField]
+        private LayoutElement _instrumentDifficultyColumn;
+        [SerializeField]
         private InstrumentDifficultyView _instrumentDifficultyView;
         [SerializeField]
         private StarView _starView;
@@ -116,7 +120,14 @@ namespace YARG.Menu.MusicLibrary
         {
             base.Show(selected, viewType);
 
-            var scoreInfoMode = SettingsManager.Settings.HighScoreInfo.Value;
+            if (viewType is SecondaryHeaderViewType && viewType.GetIcon() == null)
+            {
+                SetIcon(_secondaryHeaderIcon);
+            }
+
+            bool showPercent = SettingsManager.Settings.ShowHighScorePercent.Value;
+            bool showScore = SettingsManager.Settings.ShowHighScore.Value;
+            bool showStars = SettingsManager.Settings.ShowHighScoreStars.Value;
             var remoteView = viewType as RemoteLibraryViewType;
             bool remoteTrack = remoteView?.Track != null;
             SetRemoteTrackLayout(remoteTrack);
@@ -137,19 +148,30 @@ namespace YARG.Menu.MusicLibrary
 
             // Set score and instrument display
             var scoreInfo = viewType.GetScoreInfo();
+            bool isSong = viewType is SongViewType;
             bool isHeader = viewType is SortHeaderViewType or SecondaryHeaderViewType;
-            _instrumentDifficultyViewContainer.SetActive(isHeader || remoteTrack || scoreInfo is not null);
+            // The centered FC badge leaves room inside its column for the header text.
+            var categoryMargin = _categoryText.margin;
+            categoryMargin.z = isHeader ? -24 : 0;
+            _categoryText.margin = categoryMargin;
+
+            _instrumentDifficultyLayout.childAlignment = isHeader ? TextAnchor.MiddleCenter : TextAnchor.MiddleLeft;
+            _instrumentDifficultyViewContainer.SetActive(isHeader || isSong || remoteTrack || scoreInfo is not null);
             _instrumentDifficultyView.gameObject.SetActive(scoreInfo is not null);
             if (scoreInfo is not null)
             {
                 _instrumentDifficultyView.SetInfo(scoreInfo.Value);
-                _instrumentDifficultyView.SetHeaderMode(isHeader);
+                _instrumentDifficultyView.SetHeaderMode(isHeader, showPercent);
             }
+
+            float iconColumnWidth = isHeader ? 185f : InstrumentDifficultyView.GetDisplayWidth(showPercent);
+            _instrumentDifficultyColumn.minWidth = iconColumnWidth;
+            _instrumentDifficultyColumn.preferredWidth = iconColumnWidth;
 
             // Set star view
             var starAmount = viewType.GetStarAmount();
-            _starView.gameObject.SetActive(scoreInfoMode == HighScoreInfoMode.Stars &&
-                (remoteTrack || starAmount is not null));
+            _starView.gameObject.SetActive(showStars && (isSong || remoteTrack || starAmount is not null));
+            _starView.SetStarsVisible(starAmount is not null);
             if (_remoteStarsVisibility != null)
             {
                 _remoteStarsVisibility.alpha = remoteTrack && starAmount == null ? 0f : 1f;
@@ -183,22 +205,18 @@ namespace YARG.Menu.MusicLibrary
             _fullComboView.SetActive(isHeader && scoreInfo is { IsFc: true });
             _headerSongCount.SetActive(isHeader || viewType is PlaylistViewType);
 
-            string scoreText = null;
-            if (scoreInfoMode == HighScoreInfoMode.Score)
+            string scoreText = showScore ? viewType switch
             {
-                scoreText = viewType switch
-                {
-                    SongViewType song => song.GetSideText(selected),
-                    RemoteLibraryViewType remote => remote.GetScoreText(selected),
-                    _ => null
-                };
-            }
-            bool showScore = scoreText != null && (remoteTrack || viewType is SongViewType);
-            _scoreText.gameObject.SetActive(showScore);
-            if (showScore)
-            {
-                _scoreText.text = scoreText;
-            }
+                SongViewType song when scoreInfo is not null => song.GetSideText(selected),
+                RemoteLibraryViewType remote => remote.GetScoreText(selected),
+                _ => null
+            } : null;
+            _scoreText.gameObject.SetActive(showScore && (isSong || (remoteTrack && scoreText != null)));
+            _scoreText.enableAutoSizing = showScore && viewType is SongViewType songViewType &&
+                scoreInfo is not null && songViewType.GetDisplayedScore() >= 10_000_000;
+            if (!_scoreText.enableAutoSizing)
+                _scoreText.fontSize = _scoreText.fontSizeMax;
+            _scoreText.text = scoreText ?? string.Empty;
 
             // Keep the action and score columns aligned across remote track rows.
             bool hasHelpText = viewType is ButtonViewType || remoteView != null;

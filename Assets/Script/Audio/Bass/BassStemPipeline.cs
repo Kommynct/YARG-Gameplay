@@ -295,7 +295,7 @@ namespace YARG.Audio.BASS
             return readSucceeded && restoreSucceeded;
         }
 
-        public void SetSpeed(float speed, bool shiftPitch) => _tempoStream.SetSpeed(speed, shiftPitch);
+        public void SetSpeed(float speed, float pitch) => _tempoStream.SetSpeed(speed, pitch);
 
         public void SetAttributeWriter(Func<int, ChannelAttribute, float, bool>? writer) =>
             _tempoStream.SetAttributeWriter(writer);
