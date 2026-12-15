@@ -98,8 +98,162 @@ jobs:
                   return theirs + "            CustomContentManager.ThemePresets.RefreshFolders();\n"
               return None
           
+          def change(s, old, new):
+              assert s.count(old) == 1, f"Expected one anchor: {old[:120]}"
+              return s.replace(old, new, 1)
+          
+          def port_video(path):
+              # The old branch has identical video changes in both the silence and combined branches.
+              # Start from the new controller architecture; do not retain obsolete seek state.
+              s = subprocess.check_output(["git", "show", f":3:{path}"], text=True)
+              if path.endswith("/BackgroundManager.cs"):
+                  s = change(s, "        private BackgroundVideoController _video;\n", """        private BackgroundVideoController _video;
+                  private bool _videoSelectionPending = true;
+                  public bool HasPendingVideoOutro => _videoSelectionPending ||
+                      (_video != null && _video.HasPendingPlayback);
+          """)
+                  s = change(s, "        private async UniTaskVoid Start()\n        {", """        private async UniTaskVoid Start()
+                  {
+                      try
+                      {
+                          await InitializeBackgroundAsync();
+                      }
+                      finally
+                      {
+                          _videoSelectionPending = false;
+                      }
+                  }
+          
+                  private async UniTask InitializeBackgroundAsync()
+                  {""")
+                  s = change(s, "            _videoPlayer.prepareCompleted += OnVideoPrepared;\n            _videoPlayer.Prepare();\n            enabled = true;", """            _videoPlayer.prepareCompleted -= OnVideoPrepared;
+                      _videoPlayer.prepareCompleted += OnVideoPrepared;
+                      try
+                      {
+                          _videoPlayer.Prepare();
+                          enabled = _video.HasPendingPlayback;
+                      }
+                      catch
+                      {
+                          _video.Dispose();
+                          _video = null;
+                          throw;
+                      }""")
+                  s = change(s, "        public void Dispose()\n        {", "        public void Dispose()\n        {\n            _video?.Dispose();")
+              else:
+                  s = change(s, "    private bool _pictureHidden;", """    private bool _pictureHidden;
+              private bool _playbackFailed;
+              private bool _playbackEnded;
+              private bool _unityPreparing;
+              private int _unityPrepareVersion;
+          
+              public bool hasPendingPlayback => _playerEnabled && !_playbackFailed && !_playbackEnded;""")
+                  s = change(s, "    public event Action<YargVideoPlayer> seekCompleted;", "    public event Action<YargVideoPlayer> seekCompleted;\n    public event Action<YargVideoPlayer> playbackFailed;")
+                  s = change(s, "    public void Prepare()\n    {", """    public void Prepare()
+              {
+                  _playbackFailed = false;
+                  _playbackEnded = false;
+                  _unityPreparing = false;""")
+                  s = change(s, "        _unityVideoPlayer.errorReceived -= OnUnityVideoError;", """        _unityVideoPlayer.errorReceived -= OnUnityVideoError;
+                  _unityVideoPlayer.loopPointReached -= OnUnityVideoEnded;
+                  _unityVideoPlayer.loopPointReached += OnUnityVideoEnded;""")
+                  s = change(s, "        _unityVideoPlayer.Prepare();\n    }", """        _unityPreparing = true;
+                  int version = ++_unityPrepareVersion;
+                  _unityVideoPlayer.Prepare();
+                  StartCoroutine(WatchUnityPreparation(version));
+              }
+          
+              private IEnumerator WatchUnityPreparation(int version)
+              {
+                  yield return new WaitForSecondsRealtime(15f);
+                  if (_unityPreparing && version == _unityPrepareVersion)
+                      MarkPlaybackFailed();
+              }""")
+                  s = change(s, "    public void Play()\n    {", "    public void Play()\n    {\n        if (_playbackFailed) return;")
+                  s = change(s, "    public void Seek(double target, float completionTimeoutSeconds = SEEK_TIMEOUT_SECONDS)\n    {", "    public void Seek(double target, float completionTimeoutSeconds = SEEK_TIMEOUT_SECONDS)\n    {\n        if (_playbackFailed) return;\n        _playbackEnded = false;")
+                  s = change(s, "    public void Stop()\n    {", "    public void Stop()\n    {\n        _playbackEnded = false;")
+                  s = change(s, "        if (LoopsOnStop && _vlcPlayer.MediaPlayer?.State == LibVLCSharp.VLCState.Stopped)\n        {\n            _loopRestartPictures = _timeWatch.PicturesPresented;\n            _vlcPlayer.Play();\n        }", """        if (_vlcPreparedFired && !_vlcStopRequested &&
+                      _vlcPlayer.MediaPlayer?.State == LibVLCSharp.VLCState.Stopped)
+                  {
+                      if (LoopsOnStop)
+                      {
+                          _loopRestartPictures = _timeWatch.PicturesPresented;
+                          _vlcPlayer.Play();
+                      }
+                      else
+                      {
+                          _playbackEnded = true;
+                      }
+                  }""")
+                  s = change(s, "        if (usingVlc && !_vlcPreparedFired && state == LibVLCSharp.VLCState.Error)\n            RecoverVlcPreparation(\"VLC reported a preparation error.\");", """        if (usingVlc && state == LibVLCSharp.VLCState.Error)
+                      RecoverVlcPreparation("VLC reported a video playback error.");""")
+                  s = change(s, "    private void OnUnityVideoPrepared(VideoPlayer vp)\n    {", "    private void OnUnityVideoPrepared(VideoPlayer vp)\n    {\n        if (_playbackFailed) return;\n        _unityPreparing = false;")
+                  s = change(s, "    private void OnUnityVideoError(VideoPlayer vp, string message)\n    {\n        YargLogger.LogError(message);\n    }", """    private void OnUnityVideoEnded(VideoPlayer vp)
+              {
+                  if (!vp.isLooping) _playbackEnded = true;
+              }
+          
+              private void MarkPlaybackFailed()
+              {
+                  if (_playbackFailed) return;
+                  _playbackFailed = true;
+                  _unityPreparing = false;
+                  playbackFailed?.Invoke(this);
+              }
+          
+              private void OnUnityVideoError(VideoPlayer vp, string message)
+              {
+                  YargLogger.LogError(message);
+                  MarkPlaybackFailed();
+              }""")
+              Path(path).write_text(s)
+              subprocess.run(["git", "add", "--", path], check=True)
+          
+          def port_controller():
+              p = Path("Assets/Script/Gameplay/BackgroundVideoController.cs")
+              s = p.read_text()
+              s = change(s, "        private bool _resyncWhenSongResumes;", """        private bool _resyncWhenSongResumes;
+                  private bool _videoFailed;
+                  public bool HasPendingPlayback => !_videoFailed && _videoPlayer.hasPendingPlayback;""")
+              s = change(s, "            _videoPlayer.seekCompleted += OnVideoSeeked;", "            _videoPlayer.seekCompleted += OnVideoSeeked;\n            _videoPlayer.playbackFailed += OnVideoFailed;")
+              s = change(s, "        private void OnVideoPrepared(YargVideoPlayer player)\n        {", """        private void OnVideoPrepared(YargVideoPlayer player)
+                  {
+                      if (_prepared)
+                      {
+                          CancelPark();
+                          EndHeldSeek();
+                          SetVideoStarted(false);
+                          _videoEnding = false;
+                          _videoRevealed = false;
+                          SetCurtain(1f);
+                      }""")
+              s = change(s, "        public void SetTime(double songTime, bool waitForSeek = true)\n        {", """        private void OnVideoFailed(YargVideoPlayer player)
+                  {
+                      _videoFailed = true;
+                      CancelPark();
+                      player.playerEnabled = false;
+                      EndHeldSeek();
+                      SetCurtain(1f);
+                  }
+          
+                  public void Dispose()
+                  {
+                      _videoPlayer.prepareCompleted -= OnVideoPrepared;
+                      _videoPlayer.seekCompleted -= OnVideoSeeked;
+                      _videoPlayer.playbackFailed -= OnVideoFailed;
+                  }
+          
+                  public void SetTime(double songTime, bool waitForSeek = true)
+                  {
+                      if (_videoFailed) return;""")
+              p.write_text(s)
+              subprocess.run(["git", "add", "--", str(p)], check=True)
           conflicts = subprocess.check_output(["git", "diff", "--name-only", "--diff-filter=U"], text=True).splitlines()
+          has_video = any(p.endswith("/YargVideoPlayer.cs") for p in conflicts)
           for path in conflicts:
+              if has_video and path.endswith(("/YargVideoPlayer.cs", "/BackgroundManager.cs")):
+                  port_video(path)
+                  continue
               if path == "YARG.Core":
                   continue
               p = Path(path)
@@ -147,6 +301,8 @@ jobs:
                   print("RESOLVED", path, flush=True)
                   p.write_bytes((out.replace("\n", "\r\n") if crlf else out).encode("utf-8"))
                   subprocess.run(["git", "add", "--", path], check=True)
+          if has_video:
+              port_controller()
           PY
           failed=0
           while read -r branch expected core core_url; do
@@ -183,7 +339,7 @@ jobs:
             fi
             echo "::endgroup::"
           done <<'BRANCHES'
-          feature/guitar-note-themes 393a6e4f74c8ac5145fbcf774504dfedd5d23bb9 bc3889ed0c7c19292bd29ccc061420e6759d2df9 fork
-          feature/combined-native-keyboard-ux 4087958dcb9d8baf6ccbd8455f7262ee9db810ac a340579c83d37030ed23468825ddcaa583196742 fork
+          feature/skip-intro-silence 9eda3005426e3337baf73937916ed8de8c98534c cbf62f06a6f9ed88099a1cd1ed29a0b1d1fb625e fork
+          combined 1c28d44eb63997229af593c090536e6834cbbe0e a340579c83d37030ed23468825ddcaa583196742 fork
           BRANCHES
           exit "$failed"
