@@ -41,6 +41,23 @@ Check(routed.ConsumeCancelled(("guitar", 4), false), "first controller release")
 Check(routed.ConsumeCancelled(("bass", 4), true), "second controller still suppressed");
 Check(routed.ConsumeCancelled(("bass", 4), false), "second controller release");
 
+var selectTransition = new SelectTransitionGuard();
+Check(!selectTransition.Consume(true, 1), "normal Select press is immediate");
+selectTransition.Begin(1);
+Check(selectTransition.Consume(true, 1), "duplicate Select press cannot enter destination scheme");
+Check(selectTransition.Consume(false, 1.01), "transition release is consumed");
+Check(selectTransition.Consume(true, 1.02), "rapid re-press cannot open More Options after currently playing");
+Check(selectTransition.Consume(false, 1.03), "duplicate release extends quiet interval");
+Check(!selectTransition.Consume(true, 1.16), "fresh Select opens More Options after input settles");
+Check(!selectTransition.Consume(false, 1.17), "normal release is unaffected");
+selectTransition.Begin(2);
+Check(selectTransition.Consume(false, 4), "release after long hold is consumed");
+Check(selectTransition.Consume(true, 4.01), "late-release chatter cannot open More Options");
+Check(!selectTransition.Consume(true, 5), "lost release cannot permanently block Select");
+selectTransition.Begin(6);
+selectTransition.Reset();
+Check(!selectTransition.Consume(true, 6.01), "unchanged scheme does not debounce Select");
+
 // The stack operation used by Navigator must preserve overlay order and ownership.
 var stack = new Stack<object>();
 var mainScheme = new object();
@@ -94,6 +111,9 @@ Check(navigator.Contains("if (isCurrent?.Invoke() == false) return;") &&
       popupBase.Contains("ReferenceEquals(_ownedNavigationScheme, scheme)") &&
       library.Contains("ReferenceEquals(_libraryNavigationScheme, scheme)"), "closed or replaced owners cannot push deferred schemes");
 Check(navigator.Contains("ReferenceEquals(current, scheme)") && navigator.Contains("ConsumeCancelled(modifierKey, input.Button)"), "scheme lifetime guard");
+Check(navigator.Contains("select && _selectTransition.Consume(input.Button, input.Time)") &&
+      navigator.Contains("_selectTransition.Begin(input.Time)") &&
+      navigator.Contains("if (ReferenceEquals(previous, current))\n                        _selectTransition.Reset();"), "Select transition guard only survives a scheme change");
 Check(helpBar.Contains("entry.Action == scheme.ReleaseModifier && !_modifierVisible"), "unavailable modifier hint hidden");
 if (library.Contains("ExecuteDesktopShortcut"))
 {
