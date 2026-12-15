@@ -1,0 +1,47 @@
+name: Validate staged gameplay merges
+on:
+  push:
+    branches: [sync/20261215-validation]
+permissions:
+  contents: read
+jobs:
+  validate:
+    name: ${{ matrix.name }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: menu-repeat
+            sha: b25e255c8d90a8cdbcb13d8d94df0b85c18df6dd
+          - name: early-completion
+            sha: 497a497e4b516394d547ff795ba46e7bf0e0aee4
+          - name: section-navigation
+            sha: 91205d4e68ffe825f2f154a4ca7d2b7145f6939e
+          - name: nofail
+            sha: 6f525322a956932e3f8f69c0b09ff8a5316d215d
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: ${{ matrix.sha }}
+          submodules: recursive
+          lfs: false
+      - uses: actions/setup-dotnet@v5
+        with:
+          dotnet-version: 10.0.x
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - run: dotnet build Tests/RemoteLibrary/Compatibility.csproj
+      - run: dotnet run --project Tests/RemoteLibrary/RemoteLibrary.Tests.csproj
+      - name: Gameplay regressions
+        shell: bash
+        run: |
+          set -euo pipefail
+          shopt -s nullglob
+          for project in Tests/Gameplay/*/*.Tests.csproj; do
+            dotnet run --configuration Release --project "$project"
+          done
+      - run: node --check Assets/StreamingAssets/ChartPlugins/Autochart/worker.cjs
+      - run: python3 Tests/RemoteLibrary/test-ci-auth.py
