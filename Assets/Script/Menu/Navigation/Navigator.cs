@@ -1026,7 +1026,7 @@ namespace YARG.Menu.Navigation
             }
         }
 
-        public async UniTaskVoid PushScheme(NavigationScheme scheme)
+        public async UniTaskVoid PushScheme(NavigationScheme scheme, Func<bool> isCurrent = null)
         {
             // If there is a dialog open, wait for it to close before pushing the new scheme
             if (DialogManager.Instance.IsDialogShowing)
@@ -1034,9 +1034,29 @@ namespace YARG.Menu.Navigation
                 await DialogManager.Instance.WaitUntilCurrentClosed();
             }
 
+            // An owner may have closed or replaced its scheme while the dialog was open.
+            if (isCurrent?.Invoke() == false) return;
             ClearModifiers();
+            if (isCurrent?.Invoke() == false) return;
             _schemeStack.Push(scheme);
             UpdateHelpBar().Forget();
+        }
+
+        // Replace or remove exactly the owner's scheme, preserving any overlays above it.
+        public bool TryReplaceScheme(NavigationScheme previous, NavigationScheme replacement)
+        {
+            if (previous == null || !_schemeStack.Contains(previous)) return false;
+            if (ReferenceEquals(previous, replacement)) return true;
+
+            if (_schemeStack.TryPeek(out var top) && ReferenceEquals(top, previous))
+                ClearModifiers();
+
+            if (!NavigationSchemeStack.TryReplace(_schemeStack, previous, replacement))
+                return false;
+
+            previous.PopCallback?.Invoke();
+            UpdateHelpBar().Forget();
+            return true;
         }
 
         /// <summary>

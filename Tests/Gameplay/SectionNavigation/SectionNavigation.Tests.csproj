@@ -5,6 +5,8 @@
   </PropertyGroup>
   <ItemGroup>
     <Compile Include="../../../Assets/Script/Menu/Navigation/NavigationModifierState.cs" />
+    <Compile Include="../../../Assets/Script/Menu/Navigation/NavigationSchemeStack.cs" />
+    <None Include="../../../Assets/Script/Menu/Common/PopupMenu.cs" Link="PopupMenu.cs" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../../../Assets/Script/Menu/MusicLibrary/MusicLibraryMenu.cs" Link="MusicLibraryMenu.cs" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../../../Assets/Script/Menu/MusicLibrary/MusicLibraryMenu.Playlist.cs" Link="MusicLibraryMenu.Playlist.cs" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../../../Assets/Script/Menu/MusicLibrary/MusicLibraryPopupMenu.cs" Link="MusicLibraryPopupMenu.cs" CopyToOutputDirectory="PreserveNewest" />
