@@ -25,30 +25,6 @@ namespace YARG.Menu.ProfileList
 {
     public class ProfileCenterPane : MonoBehaviour
     {
-        private static readonly GameMode[] _gameModes =
-        {
-            GameMode.FiveFretGuitar,
-            GameMode.SixFretGuitar,
-            GameMode.EliteDrums,
-            GameMode.FourLaneDrums,
-            GameMode.FiveLaneDrums,
-            GameMode.Vocals,
-            GameMode.ProKeys
-        };
-
-        private static readonly StarPowerActivationType[] _starPowerActivationTypes =
-        {
-            StarPowerActivationType.RightmostNote,
-            StarPowerActivationType.AllNotes,
-        };
-
-        private static readonly OpenLaneDisplayType[] _openLaneDisplayTypes =
-        {
-            OpenLaneDisplayType.Never,
-            OpenLaneDisplayType.IfChartContainsOpens,
-            OpenLaneDisplayType.Always,
-        };
-
         [SerializeField]
         private GameObject _contents;
         [SerializeField]
@@ -84,6 +60,10 @@ namespace YARG.Menu.ProfileList
         [SerializeField]
         private Toggle _leftyFlipToggle;
         [SerializeField]
+        private Toggle _canControlMenusToggle;
+        [SerializeField]
+        private Toggle _canControlOvershellToggle;
+        [SerializeField]
         private Toggle _rangeDisabledToggle;
         [SerializeField]
         private TMP_Dropdown _openLaneDisplayTypeDropdown;
@@ -103,6 +83,10 @@ namespace YARG.Menu.ProfileList
         private TMP_Dropdown _highwayPresetDropdown;
         [SerializeField]
         private TMP_Dropdown _rockMeterPresetDropdown;
+        [SerializeField]
+        private TMP_Dropdown _borderColorDropdown;
+        [SerializeField]
+        private Sprite _borderColorSwatch;
 
         [Space]
         [SerializeField]
@@ -157,7 +141,7 @@ namespace YARG.Menu.ProfileList
         {
             // Setup dropdown items
             _gameModeDropdown.options.Clear();
-            foreach (var gameMode in _gameModes)
+            foreach (var gameMode in ProfileSettingsCatalog.GAME_MODES)
             {
                 _gameModesByIndex.Add(gameMode);
 
@@ -201,65 +185,54 @@ namespace YARG.Menu.ProfileList
 
             // Set drum star power activation type
             _starPowerActivationTypeDropdown.options.Clear();
-            foreach (var starPowerActivationType in _starPowerActivationTypes)
+            foreach (var starPowerActivationType in ProfileSettingsCatalog.STAR_POWER_ACTIVATION_TYPES)
             {
                 _starPowerActivationTypesByIndex.Add(starPowerActivationType);
                 _starPowerActivationTypeDropdown.options.Add(new(starPowerActivationType.ToLocalizedName()));
             }
 
             _openLaneDisplayTypeDropdown.options.Clear();
-            foreach (var openLaneDisplayType in _openLaneDisplayTypes)
+            foreach (var openLaneDisplayType in ProfileSettingsCatalog.OPEN_LANE_DISPLAY_TYPES)
             {
                 _openLaneDisplayTypesByIndex.Add(openLaneDisplayType);
                 _openLaneDisplayTypeDropdown.options.Add(new(openLaneDisplayType.ToLocalizedName()));
+            }
+
+            _borderColorDropdown.options.Clear();
+            for (int choice = 0; choice < ProfileBorderColors.ChoiceCount; choice++)
+            {
+                _borderColorDropdown.options.Add(new(
+                    text: ProfileBorderColors.GetLabel(choice),
+                    image: _borderColorSwatch,
+                    color: ProfileBorderColors.GetColor(choice)));
             }
         }
 
         private void RemoveUnusedDropdownOptions(YargProfile profile)
         {
-            // TODO: Refactor presets so that this doesn't have to be so tightly coupled to the preset implementation
-            //  We could use reflection to figure out what each alternate default changes and only show ones that
-            //  change something relevant to the profile's game mode
-
             if (profile.GameMode != GameMode.FiveFretGuitar)
             {
                 foreach (var preset in CustomContentManager.ThemePresets.DefaultPresets
                     .Concat(CustomContentManager.ThemePresets.CustomPresets))
                 {
                     if (preset.SupportedStyles.Count == 1 && preset.SupportedStyles[0] == VisualStyle.FiveFretGuitar)
-                        RemoveDropdownOption(_themeDropdown, _themesByIndex, preset.Id);
+                    {
+                        int index = _themesByIndex.IndexOf(preset.Id);
+                        if (index >= 0)
+                        {
+                            _themesByIndex.RemoveAt(index);
+                            _themeDropdown.options.RemoveAt(index);
+                        }
+                    }
                 }
             }
 
-            // Solo Taps only changes FiveFretGuitar
-            if (profile.GameMode is not GameMode.FiveFretGuitar)
+            for (int i = _enginePresetsByIndex.Count - 1; i >= 0; i--)
             {
-                RemoveDropdownOption(_engineDropdown, _enginePresetsByIndex, EnginePreset.SoloTaps.Id);
-            }
-
-            // Casual only changes FiveFretGuitar, SixFretGuitar, and Vocals
-            if (profile.GameMode is not (GameMode.FiveFretGuitar or GameMode.Vocals or GameMode.SixFretGuitar))
-            {
-                RemoveDropdownOption(_engineDropdown, _enginePresetsByIndex, EnginePreset.Casual.Id);
-            }
-
-            // Pro keys isn't changed by anything, apparently
-            if (profile.GameMode is GameMode.ProKeys)
-            {
-                // We will have necessarily already removed SoloTaps and Casual, so removing Precision removes all but Default
-                RemoveDropdownOption(_engineDropdown, _enginePresetsByIndex, EnginePreset.Precision.Id);
-            }
-        }
-
-        private void RemoveDropdownOption(TMP_Dropdown dropdown, List<Guid> presetsByIndex, Guid guid)
-        {
-            for (int i = presetsByIndex.Count - 1; i >= 0; i--)
-            {
-                if (presetsByIndex[i] == guid)
+                if (!ProfileSettingsCatalog.IsEngineAllowed(profile.GameMode, _enginePresetsByIndex[i]))
                 {
-                    dropdown.options.RemoveAt(i);
-                    presetsByIndex.RemoveAt(i);
-                    break;
+                    _engineDropdown.options.RemoveAt(i);
+                    _enginePresetsByIndex.RemoveAt(i);
                 }
             }
         }
@@ -285,10 +258,12 @@ namespace YARG.Menu.ProfileList
             _gameModeDropdown.value = _gameModesByIndex.IndexOf(profile.GameMode);
             _starPowerActivationTypeDropdown.value = _starPowerActivationTypesByIndex
                 .IndexOf(profile.StarPowerActivationType);
-            _noteSpeedField.text = profile.NoteSpeed.ToString(ProfilesMenu.NUMBER_FORMAT, CultureInfo.CurrentCulture);
-            _highwayLengthField.text = profile.HighwayLength.ToString(ProfilesMenu.NUMBER_FORMAT, CultureInfo.CurrentCulture);
+            _noteSpeedField.text = profile.NoteSpeed.ToString(ProfileSettingsCatalog.NUMBER_FORMAT, CultureInfo.CurrentCulture);
+            _highwayLengthField.text = profile.HighwayLength.ToString(ProfileSettingsCatalog.NUMBER_FORMAT, CultureInfo.CurrentCulture);
             _inputCalibrationField.text = Profile.InputCalibrationMilliseconds.ToString();
             _leftyFlipToggle.isOn = profile.LeftyFlip;
+            _canControlMenusToggle.isOn = profile.CanControlMenus;
+            _canControlOvershellToggle.isOn = profile.CanControlOvershell;
             _rangeDisabledToggle.isOn = profile.RangeEnabled;
             _openLaneDisplayTypeDropdown.value = _openLaneDisplayTypesByIndex.IndexOf(profile.OpenLaneDisplayType);
             _useCymbalModelsToggle.isOn = profile.UseCymbalModels;
@@ -313,6 +288,7 @@ namespace YARG.Menu.ProfileList
                 _starPowerActivationTypesByIndex.IndexOf(profile.StarPowerActivationType));
             _rockMeterPresetDropdown.SetValueWithoutNotify(
                 _rockmeterPresetsByIndex.IndexOf(profile.RockMeterPreset));
+            _borderColorDropdown.SetValueWithoutNotify(ProfileBorderColors.GetChoice(profile.Id));
 
 
             // Not all game modes support all engine presets.
@@ -348,7 +324,7 @@ namespace YARG.Menu.ProfileList
             _deleteButton.SetActive(!profile.IsBot && Profile.Avatar != null);
             _editButton.SetActive(!profile.IsBot);
             _controllersList.SetActive(!profile.IsBot);
-            _microphonesList.SetActive(!profile.IsBot && Profile.GameMode is GameMode.Vocals);
+            _microphonesList.SetActive(!profile.IsBot && Profile.GameMode is (GameMode.Vocals or GameMode.PartyVocals));
 
             EnableSettingsForGameMode();
         }
@@ -382,7 +358,7 @@ namespace YARG.Menu.ProfileList
                 {
                     child.gameObject.SetActive(false);
                 }
-                else if (Profile.IsBot && ProfileSettingsIrrelevantToBots.Contains(settingInfo.Value.setting))
+                else if (Profile.IsBot && ProfileSettingsCatalog.BOT_IRRELEVANT_SETTINGS.Contains(settingInfo.Value.setting))
                 {
                     child.gameObject.SetActive(false);
                 }
@@ -503,18 +479,21 @@ namespace YARG.Menu.ProfileList
                 entry.Initialize(Profile, _profileView, this, microphone);
             }
 
-            _noMicrophonesText.gameObject.SetActive(player.DeviceInfo.Microphones.Count is 0);
+            foreach (var microphone in player.DeviceInfo.UnresolvedMicrophones)
+            {
+                var entry = Instantiate(_microphoneEntryViewPrefab, _microphonesList.transform);
+                entry.Initialize(Profile, _profileView, this, microphone);
+            }
+
+            _noMicrophonesText.gameObject.SetActive(player.DeviceInfo.Microphones.Count +
+                player.DeviceInfo.UnresolvedMicrophones.Count is 0);
         }
 
         public void ChangeGameMode()
         {
-            Profile.GameMode = _gameModesByIndex[_gameModeDropdown.value];
+            ProfileSettingsCatalog.ApplyGameModeDefaults(Profile, _gameModesByIndex[_gameModeDropdown.value]);
             var player = PlayerContainer.GetPlayerFromProfile(Profile);
             player.DeviceInfo.RefreshGameMode();
-
-            // Set the player's instrument to the foremost of their new game mode's possible instruments. This prevents scenarios like
-            // a brand new Keys profile defaulting to 5L Lead Guitar instead of Pro Keys
-            Profile.CurrentInstrument = Profile.GameMode.PossibleInstruments()[0];
 
             _profileView.UpdateDisplay(Profile);
             FiltersMenu.ResetIntensityFiltersForProfile(Profile);
@@ -527,22 +506,22 @@ namespace YARG.Menu.ProfileList
         {
             if (float.TryParse(_noteSpeedField.text, out var speed))
             {
-                Profile.NoteSpeed = Mathf.Clamp(speed, 0f, 100f);
+                Profile.NoteSpeed = ProfileSettingsCatalog.ClampNoteSpeed(speed);
             }
 
             // Always format it after
-            _noteSpeedField.text = Profile.NoteSpeed.ToString(ProfilesMenu.NUMBER_FORMAT, CultureInfo.CurrentCulture);
+            _noteSpeedField.text = Profile.NoteSpeed.ToString(ProfileSettingsCatalog.NUMBER_FORMAT, CultureInfo.CurrentCulture);
         }
 
         public void ChangeHighwayLength()
         {
             if (float.TryParse(_highwayLengthField.text, out var speed))
             {
-                Profile.HighwayLength = Mathf.Clamp(speed, 0.001f, 10f);
+                Profile.HighwayLength = ProfileSettingsCatalog.ClampHighwayLength(speed);
             }
 
             // Always format it after
-            _highwayLengthField.text = Profile.HighwayLength.ToString(ProfilesMenu.NUMBER_FORMAT, CultureInfo.CurrentCulture);
+            _highwayLengthField.text = Profile.HighwayLength.ToString(ProfileSettingsCatalog.NUMBER_FORMAT, CultureInfo.CurrentCulture);
         }
 
         public void ChangeInputCalibration()
@@ -559,6 +538,19 @@ namespace YARG.Menu.ProfileList
         public void ChangeLeftyFlip()
         {
             Profile.LeftyFlip = _leftyFlipToggle.isOn;
+        }
+
+        /// <summary>
+        /// Saves the menu control toggle to the profile.
+        /// </summary>
+        public void ChangeCanControlMenus()
+        {
+            Profile.CanControlMenus = _canControlMenusToggle.isOn;
+        }
+
+        public void ChangeCanControlOvershell()
+        {
+            Profile.CanControlOvershell = _canControlOvershellToggle.isOn;
         }
 
         public void ChangeRangeDisabled()
@@ -663,6 +655,13 @@ namespace YARG.Menu.ProfileList
             Profile.ColorProfile = _colorProfilesByIndex[_colorProfileDropdown.value];
         }
 
+        public void ChangeBorderColor()
+        {
+            ProfileBorderColors.SetChoice(
+                profileId: Profile.Id,
+                choice: _borderColorDropdown.value);
+        }
+
         public void ChangeCameraPreset()
         {
             Profile.CameraPreset = _cameraPresetsByIndex[_cameraPresetDropdown.value];
@@ -677,12 +676,5 @@ namespace YARG.Menu.ProfileList
         {
             Profile.RockMeterPreset = _rockmeterPresetsByIndex[_rockMeterPresetDropdown.value];
         }
-
-        private static HashSet<string> ProfileSettingsIrrelevantToBots = new()
-        {
-            ProfileSettingStrings.CONTROLLERS,
-            ProfileSettingStrings.MICROPHONES,
-            ProfileSettingStrings.INPUT_CALIBRATION
-        };
     }
 }
