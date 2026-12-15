@@ -36,7 +36,6 @@ namespace YARG.Menu.Persistent
         private int _lastShortcutVersion;
         private int _lastShortcutCapacity;
 
-        private bool _desktopHintRefreshPending;
         public bool DesktopKeyboardMode { get; private set; }
 
         public void SetMusicLibraryShortcutOwner(MusicLibraryMenu library)
@@ -55,7 +54,7 @@ namespace YARG.Menu.Persistent
         private void RefreshCurrentScheme()
         {
             if (_activeScheme != null)
-                RenderSchemeHints(_activeScheme);
+                SetInfoFromScheme(_activeScheme);
         }
 
         private bool ShouldShowLibraryShortcuts()
@@ -130,15 +129,6 @@ namespace YARG.Menu.Persistent
             if (DesktopKeyboardMode == enabled) return;
 
             DesktopKeyboardMode = enabled;
-            // A controller press must reach its scheme before any UI activation callbacks.
-            _desktopHintRefreshPending = true;
-        }
-
-        private void RefreshDesktopKeyboardMode()
-        {
-            if (!_desktopHintRefreshPending) return;
-            _desktopHintRefreshPending = false;
-
             if (_shortcutLibrary != null && _activeScheme != null)
             {
                 RefreshCurrentScheme();
@@ -148,7 +138,7 @@ namespace YARG.Menu.Persistent
             foreach (var button in _buttons)
             {
                 if (button.gameObject.activeSelf)
-                    button.SetDesktopHint(DesktopKeyboardMode);
+                    button.SetDesktopHint(enabled);
             }
         }
         private NavigationScheme _modifierVisibilityScheme;
@@ -236,14 +226,6 @@ namespace YARG.Menu.Persistent
             {
                 MusicPlayer.gameObject.SetActive(false);
             }
-            RenderSchemeHints(scheme);
-        }
-
-        private void RenderSchemeHints(NavigationScheme scheme)
-        {
-            _desktopHintRefreshPending = false;
-            _modifierVisibilityScheme = scheme.ReleaseModifier.HasValue ? scheme : null;
-            _modifierVisible = scheme.IsReleaseModifierAvailable;
             if (ShouldShowLibraryShortcuts())
             {
                 RenderLibraryShortcuts();
@@ -381,10 +363,9 @@ namespace YARG.Menu.Persistent
 
         private void Update()
         {
-            RefreshDesktopKeyboardMode();
             if (_modifierVisibilityScheme != null &&
                 _modifierVisible != _modifierVisibilityScheme.IsReleaseModifierAvailable)
-                RenderSchemeHints(_modifierVisibilityScheme);
+                SetInfoFromScheme(_modifierVisibilityScheme);
 
             if (_activeScheme != null && _shortcutLibrary != null)
             {
