@@ -24,7 +24,8 @@ jobs:
           upstream=0dd3f3501f1b662d6bc05d256e3830793fc98374
           upstream_core=0ddc66675b13b7abe514ab0e8c966407390d971f
           original_base=3ddf8d610dffeaefa63e11a5ad46137dbe35d5a3
-          git fetch --no-tags https://github.com/YARC-Official/YARG.git "$upstream"
+          git remote add upstream https://github.com/YARC-Official/YARG.git
+          git fetch --no-tags upstream "$upstream"
           git switch --detach "$original_base"
           git merge --no-ff --no-commit "$upstream" || git rev-parse --verify MERGE_HEAD
           python3 - <<'PY'
@@ -242,6 +243,15 @@ jobs:
           git commit -m 'Merge upstream dev into shared gameplay patch base; adapt video and remote-library integration'
           git merge-base --is-ancestor "$original_base" HEAD
           git merge-base --is-ancestor "$upstream" HEAD
+          # Fetch only LFS paths referenced by commits newly introduced into the fork.
+          lfs_plan=$(LC_ALL=C git lfs push --dry-run origin HEAD)
+          printf '%s\n' "$lfs_plan"
+          mapfile -t lfs_paths < <(printf '%s\n' "$lfs_plan" | sed -n 's/^push [0-9a-f]\{64\} => //p' | sort -u)
+          if (( ${#lfs_paths[@]} > 0 )); then
+            include=$(IFS=,; echo "${lfs_paths[*]}")
+            mapfile -t revisions < <(git log --format=%H "$original_base..$upstream" -- "${lfs_paths[@]}")
+            git lfs fetch --include="$include" --exclude="" upstream "$upstream" "${revisions[@]}"
+          fi
           git push origin HEAD:refs/heads/sync/20261215/shared-base
           echo "BASE_SHA=$(git rev-parse HEAD)" >> "$GITHUB_ENV"
       - name: Stage feature branches against reconciled base
