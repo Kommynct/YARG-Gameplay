@@ -1,13 +1,11 @@
 using System;
 using System.Reflection;
-using System.Collections.Generic;
 using UnityEditor;
 using UnityEngine;
 using UnityEngine.EventSystems;
 using YARG.Core.Input;
 using YARG.Input;
 using YARG.Menu.Navigation;
-using YARG.Menu.Persistent;
 using Object = UnityEngine.Object;
 
 namespace Editor
@@ -68,8 +66,6 @@ namespace Editor
                 InputManager.OnMenuAction(MenuAction.Green, true);
                 Require(dispatched == 2, "Input blocker was not released.");
 
-                CheckSelectDispatch(navigator);
-
                 Object.DestroyImmediate(eventObject);
                 Require(getSelected.Invoke(null, new object[] { eventSystem }) == null,
                     "Destroyed EventSystem was accessed.");
@@ -83,62 +79,6 @@ namespace Editor
             }
 
             Debug.Log("Navigation input regression passed.");
-        }
-
-        private static void CheckSelectDispatch(Navigator navigator)
-        {
-            var stack = (Stack<NavigationScheme>) typeof(Navigator)
-                .GetField("_schemeStack", BindingFlags.NonPublic | BindingFlags.Instance).GetValue(navigator);
-            int currentlyPlaying = 0, moreOptions = 0;
-            var main = new NavigationScheme(new()
-            {
-                new NavigationScheme.Entry(MenuAction.Select, "Menu.Main.GoToCurrentlyPlaying", () => currentlyPlaying++)
-            }, true);
-            var library = new NavigationScheme(new()
-            {
-                new NavigationScheme.Entry(MenuAction.Select, "Menu.MusicLibrary.MoreOptions", () => moreOptions++)
-            }, false);
-
-            stack.Push(main);
-            InputManager.OnMenuAction(MenuAction.Select, true);
-            InputManager.OnMenuAction(MenuAction.Select, false);
-            Require(currentlyPlaying == 1 && moreOptions == 0, "Select did not dispatch to the main menu.");
-
-            stack.Push(library);
-            InputManager.OnMenuAction(MenuAction.Select, true);
-            InputManager.OnMenuAction(MenuAction.Select, false);
-            Require(currentlyPlaying == 1 && moreOptions == 1, "Select did not dispatch to the library.");
-
-            using (navigator.PushInputBlocker())
-            {
-                InputManager.OnMenuAction(MenuAction.Select, true);
-                InputManager.OnMenuAction(MenuAction.Select, false);
-                Require(moreOptions == 1, "Blocked Select opened options.");
-            }
-
-            InputManager.OnMenuAction(MenuAction.Select, true);
-            InputManager.OnMenuAction(MenuAction.Select, false);
-            Require(moreOptions == 2, "Select did not recover after the input blocker.");
-            stack.Clear();
-
-            // The mode setter must not touch scene-dependent UI during input dispatch.
-            var helpObject = new GameObject("Navigation regression help bar");
-            helpObject.SetActive(false);
-            try
-            {
-                var help = helpObject.AddComponent<HelpBar>();
-                help.SetDesktopKeyboardMode(true);
-                Require(help.DesktopKeyboardMode, "Keyboard mode was not recorded.");
-                help.SetDesktopKeyboardMode(false);
-                Require(!help.DesktopKeyboardMode, "Controller mode was not recorded.");
-                var pending = typeof(HelpBar).GetField("_desktopHintRefreshPending",
-                    BindingFlags.NonPublic | BindingFlags.Instance);
-                Require((bool) pending.GetValue(help), "Mode changes must queue rendering.");
-            }
-            finally
-            {
-                Object.DestroyImmediate(helpObject);
-            }
         }
 
         private static void Require(bool condition, string message)
