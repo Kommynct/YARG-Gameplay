@@ -713,7 +713,7 @@ namespace YARG.Gameplay
         public double GetVideoPlaybackTime()
             => GetVideoPlaybackTime(_songRunner.VisualTime);
 
-        private bool EndSong()
+        private bool EndSong(bool skipOutro = false)
         {
             if (_endingToResults)
             {

@@ -145,6 +145,7 @@ namespace YARG.Menu.MusicLibrary
         [SerializeField]
         private LayoutElement _helpBarSpacer;
 
+
         public bool HasDesktopSearchOverlay => _popupMenu != null && _popupMenu.IsOpen;
         private bool _persistentSectionNavigation;
 
@@ -512,7 +513,7 @@ namespace YARG.Menu.MusicLibrary
                         hide: true
                     ) :
                     CreateGreenEntry(),
-                new NavigationScheme.Entry(MenuAction.Red, "Menu.Common.Back", Back, hide: true),
+                new NavigationScheme.Entry(MenuAction.Red, "Menu.Common.Back", BackFromLibraryNavigation, hide: true),
                 yellowEntry,
                 blueEntry,
                 orangeEntry,

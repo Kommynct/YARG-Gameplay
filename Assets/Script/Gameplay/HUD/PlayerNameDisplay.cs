@@ -30,6 +30,7 @@ namespace YARG.Gameplay.HUD
         private RawImage _playerAvatar;
 
         private CanvasGroup _canvasGroup;
+        private bool _showingIntro;
         private readonly List<RawImage> _additionalNeedles = new();
         private readonly List<TextMeshProUGUI> _missingMicrophoneBadges = new();
         private readonly List<AsyncOperationHandle<Texture2D>> _needleTextures = new();

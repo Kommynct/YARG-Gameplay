@@ -114,6 +114,7 @@ namespace YARG.Menu.Persistent
             _buttonImage.rectTransform.sizeDelta = _buttonImageSize;
             _buttonHoldFill.color = _buttonFillColor;
             _currentState = ButtonState.NONE;
+            SetDesktopHint(HelpBar.Instance != null && HelpBar.Instance.DesktopKeyboardMode);
             ApplyState(_defaultState);
         }
 
