@@ -147,6 +147,7 @@ namespace YARG.Menu.Persistent
         private MenuAction? _verticalDirectionsModifier;
         private NavigationScheme _scheme;
         private Canvas _canvas;
+        private Func<bool> _showPersistentVerticalDirections;
 
         protected override void SingletonAwake()
         {
@@ -174,6 +175,7 @@ namespace YARG.Menu.Persistent
             _directionButton = null;
             _verticalDirectionsModifier = null;
             _scheme = null;
+            _showPersistentVerticalDirections = null;
             foreach (var button in _buttons)
             {
                 button.gameObject.SetActive(false);
@@ -211,9 +213,9 @@ namespace YARG.Menu.Persistent
 
         public void SetInfoFromScheme(NavigationScheme scheme)
         {
-            ResetHelpBar();
-            _scheme = scheme;
-            _verticalDirectionsModifier = scheme.VerticalDirectionsModifier;
+            _modifierVisibilityScheme = scheme.ReleaseModifier.HasValue ? scheme : null;
+            _modifierVisible = scheme.IsReleaseModifierAvailable;
+            _activeScheme = scheme;
 
             // Show/hide music player
             if (GlobalVariables.Instance.CurrentScene is SceneIndex.Menu or SceneIndex.Content)
@@ -234,6 +236,7 @@ namespace YARG.Menu.Persistent
 
             _showingLibraryShortcuts = false;
             ResetHelpBar();
+            _scheme = scheme;
             _verticalDirectionsModifier = scheme.VerticalDirectionsModifier;
             _showPersistentVerticalDirections = scheme.ShowPersistentVerticalDirections;
 
@@ -278,6 +281,12 @@ namespace YARG.Menu.Persistent
                 if (entry.Action == MenuAction.Right)
                 {
                     hasRight = true;
+                    continue;
+                }
+
+                // Don't create a button for hidden actions
+                if (entry.Hide || (entry.Action == scheme.ReleaseModifier && !_modifierVisible))
+                {
                     continue;
                 }
 

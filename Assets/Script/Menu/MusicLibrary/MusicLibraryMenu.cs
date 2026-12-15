@@ -145,6 +145,7 @@ namespace YARG.Menu.MusicLibrary
         [SerializeField]
         private LayoutElement _helpBarSpacer;
 
+
         public bool HasDesktopSearchOverlay => _popupMenu != null && _popupMenu.IsOpen && !_popupMenu.IsSectionPreview;
         private bool _persistentSectionNavigation;
         private NavigationScheme _libraryNavigationScheme;
@@ -507,7 +508,7 @@ namespace YARG.Menu.MusicLibrary
                         hide: true
                     ) :
                     CreateGreenEntry(),
-                new NavigationScheme.Entry(MenuAction.Red, "Menu.Common.Back", Back, hide: true),
+                new NavigationScheme.Entry(MenuAction.Red, "Menu.Common.Back", BackFromLibraryNavigation, hide: true),
                 yellowEntry,
                 blueEntry,
                 new NavigationScheme.Entry(MenuAction.Select, "Menu.MusicLibrary.MoreOptions", OpenMoreOptions),
@@ -531,13 +532,18 @@ namespace YARG.Menu.MusicLibrary
                 scheme.PopCallback = () => _persistentSectionNavigation = false;
             }
 
-            ReplaceNavigationScheme(scheme);
+            SetLibraryNavigationScheme(scheme);
         }
 
-        private void ReplaceNavigationScheme(NavigationScheme scheme)
+        private void SetLibraryNavigationScheme(NavigationScheme scheme)
         {
-            Navigator.Instance.ReplaceScheme(_libraryNavigationScheme, scheme);
+            var previous = _libraryNavigationScheme;
             _libraryNavigationScheme = scheme;
+            if (!Navigator.Instance.TryReplaceScheme(previous, scheme))
+            {
+                _ = Navigator.Instance.PushScheme(scheme,
+                    () => this != null && isActiveAndEnabled && ReferenceEquals(_libraryNavigationScheme, scheme));
+            }
         }
 
         private NavigationScheme.Entry CreateGreenEntry()

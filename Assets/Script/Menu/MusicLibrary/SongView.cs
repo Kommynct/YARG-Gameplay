@@ -122,9 +122,17 @@ namespace YARG.Menu.MusicLibrary
             base.Show(selected, viewType);
             ShowImportProgress(viewType as RemoteLibraryViewType);
 
+            if (viewType is SecondaryHeaderViewType && viewType.GetIcon() == null)
+            {
+                SetIcon(_secondaryHeaderIcon);
+            }
+
             bool showPercent = SettingsManager.Settings.ShowHighScorePercent.Value;
             bool showScore = SettingsManager.Settings.ShowHighScore.Value;
             bool showStars = SettingsManager.Settings.ShowHighScoreStars.Value;
+            var remoteView = viewType as RemoteLibraryViewType;
+            bool remoteTrack = remoteView?.Track != null;
+            SetRemoteTrackLayout(remoteTrack);
 
             // use category header primary text (which supports wider text), when used as section header
             if (viewType.UseWiderPrimaryText)
@@ -150,7 +158,7 @@ namespace YARG.Menu.MusicLibrary
             _categoryText.margin = categoryMargin;
 
             _instrumentDifficultyLayout.childAlignment = isHeader ? TextAnchor.MiddleCenter : TextAnchor.MiddleLeft;
-            _instrumentDifficultyViewContainer.SetActive(isHeader || isSong || scoreInfo is not null);
+            _instrumentDifficultyViewContainer.SetActive(isHeader || isSong || remoteTrack || scoreInfo is not null);
             _instrumentDifficultyView.gameObject.SetActive(scoreInfo is not null);
             if (scoreInfo is not null)
             {
@@ -164,8 +172,12 @@ namespace YARG.Menu.MusicLibrary
 
             // Set star view
             var starAmount = viewType.GetStarAmount();
-            _starView.gameObject.SetActive(showStars && (isSong || starAmount is not null));
+            _starView.gameObject.SetActive(showStars && (isSong || remoteTrack || starAmount is not null));
             _starView.SetStarsVisible(starAmount is not null);
+            if (_remoteStarsVisibility != null)
+            {
+                _remoteStarsVisibility.alpha = remoteTrack && starAmount == null ? 0f : 1f;
+            }
             if (starAmount is not null)
             {
                 _starView.SetStars(starAmount.Value);
@@ -195,22 +207,18 @@ namespace YARG.Menu.MusicLibrary
             _fullComboView.SetActive(isHeader && scoreInfo is { IsFc: true });
             _headerSongCount.SetActive(isHeader || viewType is PlaylistViewType);
 
-            string scoreText = null;
-            if (scoreInfoMode == HighScoreInfoMode.Score)
+            string scoreText = showScore ? viewType switch
             {
-                scoreText = viewType switch
-                {
-                    SongViewType song => song.GetSideText(selected),
-                    RemoteLibraryViewType remote => remote.GetScoreText(selected),
-                    _ => null
-                };
-            }
-            bool showScore = scoreText != null && (remoteTrack || viewType is SongViewType);
-            _scoreText.gameObject.SetActive(showScore);
-            if (showScore)
-            {
-                _scoreText.text = scoreText;
-            }
+                SongViewType song when scoreInfo is not null => song.GetSideText(selected),
+                RemoteLibraryViewType remote => remote.GetScoreText(selected),
+                _ => null
+            } : null;
+            _scoreText.gameObject.SetActive(showScore && (isSong || (remoteTrack && scoreText != null)));
+            _scoreText.enableAutoSizing = showScore && viewType is SongViewType songViewType &&
+                scoreInfo is not null && songViewType.GetDisplayedScore() >= 10_000_000;
+            if (!_scoreText.enableAutoSizing)
+                _scoreText.fontSize = _scoreText.fontSizeMax;
+            _scoreText.text = scoreText ?? string.Empty;
 
             // Keep the action and score columns aligned across remote track rows.
             bool hasHelpText = viewType is ButtonViewType || remoteView != null;
@@ -219,21 +227,27 @@ namespace YARG.Menu.MusicLibrary
             {
                 _buttonHelpText.text = viewType.GetSideText(selected);
             }
-
-            _scoreText.gameObject.SetActive(showScore && isSong);
-            if (showScore && viewType is SongViewType songViewType && scoreInfo is not null)
+            if (remoteView != null && _remoteStatusButton == null)
             {
-                _scoreText.enableAutoSizing = songViewType.GetDisplayedScore() >= 10_000_000;
-                if (!_scoreText.enableAutoSizing)
+                _buttonHelpLayout = _buttonHelpText.GetComponent<LayoutElement>();
+                _buttonHelpWidth = _buttonHelpLayout.preferredWidth;
+                _buttonHelpOverflow = _buttonHelpText.overflowMode;
+                _scoreLayout = _scoreText.GetComponent<LayoutElement>();
+                _scoreWidth = _scoreLayout.preferredWidth;
+                _remoteStatusButton = _buttonHelpText.gameObject.AddComponent<Button>();
+                _remoteStatusButton.transition = Selectable.Transition.None;
+                _remoteStatusButton.navigation = new UnityEngine.UI.Navigation { mode = UnityEngine.UI.Navigation.Mode.None };
+                _remoteStatusButton.onClick.AddListener(() =>
                 {
-                    _scoreText.fontSize = _scoreText.fontSizeMax;
-                }
-
-                _scoreText.text = viewType.GetSideText(selected);
+                    if (Showing && ViewType is RemoteLibraryViewType remote) remote.SecondaryTextClick();
+                });
             }
-            else
+            if (_remoteStatusButton != null)
             {
-                _scoreText.text = string.Empty;
+                _remoteStatusButton.enabled = remoteView != null;
+                _buttonHelpLayout.preferredWidth = remoteTrack ? 240f : _buttonHelpWidth;
+                _buttonHelpText.overflowMode = remoteTrack ? TextOverflowModes.Ellipsis : _buttonHelpOverflow;
+                _scoreLayout.preferredWidth = remoteTrack ? 120f : _scoreWidth;
             }
 
             // Show/hide favorite button

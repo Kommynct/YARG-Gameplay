@@ -1,4 +1,6 @@
 using System;
+using Newtonsoft.Json;
+using YARG.Core.Logging;
 using UnityEngine;
 using UnityEngine.UI;
 using YARG.Settings;
@@ -62,6 +64,8 @@ namespace YARG.Gameplay
         // which the venue reveals itself and which is never parked or resynced.
         private readonly Image _curtain;
 
+        private readonly bool _videoDiagnostics = Environment.GetEnvironmentVariable("YARG_VIDEO_DIAGNOSTICS") == "1";
+        private float _nextVideoDiagnostic;
         private bool _prepared;
         private bool _videoStarted;
 
@@ -104,6 +108,8 @@ namespace YARG.Gameplay
 
         private float _reparkAtUnscaledTime = float.NaN;
         private bool _resyncWhenSongResumes;
+        private bool _videoFailed;
+        public bool HasPendingPlayback => !_videoFailed && _videoPlayer.hasPendingPlayback;
 
         public BackgroundVideoController(GameManager gameManager, YargVideoPlayer videoPlayer,
             bool followsSong, Image curtain)
@@ -115,6 +121,7 @@ namespace YARG.Gameplay
 
             _videoPlayer.prepareCompleted += OnVideoPrepared;
             _videoPlayer.seekCompleted += OnVideoSeeked;
+            _videoPlayer.playbackFailed += OnVideoFailed;
 
             SetVideoStarted(false);
         }
@@ -134,6 +141,26 @@ namespace YARG.Gameplay
 
         public void Update()
         {
+            if (_videoDiagnostics && _followsSong && _prepared &&
+                Time.unscaledTime >= _nextVideoDiagnostic)
+            {
+                _nextVideoDiagnostic = Time.unscaledTime + 5f;
+                var texture = _videoPlayer.targetTexture;
+                YargLogger.LogInfo("[SongVideo] " + JsonConvert.SerializeObject(new
+                {
+                    songSeconds = _gameManager.GetVideoPlaybackTime(),
+                    videoSeconds = _videoPlayer.diagnosticPictureTime,
+                    reportedVideoSeconds = _videoPlayer.time,
+                    offsetSeconds = _videoStartTime,
+                    speed = _videoPlayer.playbackSpeed,
+                    paused = _videoPlayer.isPaused,
+                    seeking = _heldSeekPending || _parkState == ParkState.Seeking,
+                    started = _videoStarted,
+                    width = texture != null ? texture.width : 0,
+                    height = texture != null ? texture.height : 0
+                }));
+            }
+
             // Before the early returns below: whatever the player is doing, this is consumed on
             // the first frame the song runs again.
             if (_resyncWhenSongResumes && !_gameManager.Paused)
@@ -160,6 +187,9 @@ namespace YARG.Gameplay
 
             if (!_videoStarted && (!TryStartVideo(time) || !_followsSong))
                 return;
+
+            if (_followsSong && !_gameManager.Paused && !double.IsNaN(_videoEndTime))
+                _videoPlayer.SynchronizeUnitySourceTime(time + _videoStartTime);
 
             RevealVideoWhenPlaying(force: false);
 
@@ -222,6 +252,15 @@ namespace YARG.Gameplay
         // Some video player properties, such as the length, are only valid once it is prepared.
         private void OnVideoPrepared(YargVideoPlayer player)
         {
+            if (_prepared)
+            {
+                CancelPark();
+                EndHeldSeek();
+                SetVideoStarted(false);
+                _videoEnding = false;
+                _videoRevealed = false;
+                SetCurtain(1f);
+            }
             // Start time is considered set if it is greater than 25 ms in either direction
             // End time is only set if it is greater than 0
             // Video will only loop if its length is less than 85% of the song's length
@@ -286,8 +325,25 @@ namespace YARG.Gameplay
             _prepared = true;
         }
 
+        private void OnVideoFailed(YargVideoPlayer player)
+        {
+            _videoFailed = true;
+            CancelPark();
+            player.playerEnabled = false;
+            EndHeldSeek();
+            SetCurtain(1f);
+        }
+
+        public void Dispose()
+        {
+            _videoPlayer.prepareCompleted -= OnVideoPrepared;
+            _videoPlayer.seekCompleted -= OnVideoSeeked;
+            _videoPlayer.playbackFailed -= OnVideoFailed;
+        }
+
         public void SetTime(double songTime, bool waitForSeek = true)
         {
+            if (_videoFailed) return;
             // Videos from outside the song folder don't follow its position.
             if (!_followsSong)
                 return;
