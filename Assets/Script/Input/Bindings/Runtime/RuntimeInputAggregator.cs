@@ -1,6 +1,7 @@
 ﻿using System;
 using System.Collections.Generic;
 using UnityEngine.InputSystem;
+using YARG.Core;
 using YARG.Core.Input;
 using YARG.Core.Logging;
 
@@ -193,6 +194,9 @@ namespace YARG.Input.Bindings
 
         private void OnButtonInputProcessed(RuntimeBindingSet source, RuntimeButtonBinding button, ref GameInput input)
         {
+            bool trace = source.Mode == GameMode.Menu && input.Action == (int) MenuAction.Select;
+            if (trace)
+                InputManager.TraceSelect($"binding pressed={input.Button}, suppressed={source.Controller == _suppressedController}");
             if (source.Controller == _suppressedController)
             {
                 return;
@@ -211,6 +215,8 @@ namespace YARG.Input.Bindings
             }
 
             // Only the first press and the last release of an action are passed on
+            if (trace)
+                InputManager.TraceSelect($"aggregator previouslyPressed={wasPressed}, pressedBindings={pressed.Count}, forwarded={((pressed.Count > 0) != wasPressed)}");
             if (pressed.Count > 0 == wasPressed)
             {
                 return;
