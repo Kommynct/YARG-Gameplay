@@ -127,6 +127,83 @@ namespace YARG.Menu.Navigation
         private readonly List<RepeatContext> _repeatInputs = new();
         private readonly List<NavigationHold> _holdInputs = new();
         private readonly List<NavigationContext> _interceptedPresses = new();
+        private readonly NavigationModifierState<(YargPlayer, MenuAction)> _modifier = new();
+
+        private void ClearModifiers()
+        {
+            if (_modifier.AnyHeld)
+            {
+                StopVerticalRepeats();
+                _modifier.Clear();
+                if (_schemeStack.TryPeek(out var scheme))
+                {
+                    scheme.ReleaseModifierHeldChanged?.Invoke(false);
+                }
+            }
+        }
+
+        public bool UseModifier(YargPlayer player, MenuAction action)
+        {
+            return _schemeStack.TryPeek(out var scheme) && scheme.ReleaseModifier == action &&
+                scheme.IsReleaseModifierAvailable && _modifier.Use((player, action));
+        }
+
+        public void StopVerticalRepeats() => StopVerticalRepeats(player: null, matchPlayer: false);
+
+        private void StopVerticalRepeats(YargPlayer player, bool matchPlayer = true)
+        {
+            for (int i = _repeatInputs.Count - 1; i >= 0; i--)
+            {
+                var context = _repeatInputs[i].Context;
+                if ((!matchPlayer || context.Player == player) &&
+                    context.Action is MenuAction.Up or MenuAction.Down)
+                {
+                    _repeatInputs.RemoveAt(i);
+                }
+            }
+        }
+
+        private void ProcessModifier(NavigationScheme scheme, NavigationContext context, bool pressed)
+        {
+            var key = (context.Player, context.Action);
+            if (pressed)
+            {
+                if (!scheme.IsReleaseModifierAvailable)
+                {
+                    _modifier.Suppress(key);
+                    return;
+                }
+
+                bool wasHeld = _modifier.AnyHeld;
+                if (_modifier.Press(key))
+                {
+                    StopVerticalRepeats(context.Player);
+                    if (!wasHeld)
+                    {
+                        scheme.ReleaseModifierHeldChanged?.Invoke(true);
+                    }
+                }
+                return;
+            }
+
+            if (_modifier.Release(key, out bool used))
+            {
+                StopVerticalRepeats(context.Player);
+                if (!_modifier.AnyHeld)
+                {
+                    scheme.ReleaseModifierHeldChanged?.Invoke(false);
+                }
+
+                if (!used && _schemeStack.TryPeek(out var current) && ReferenceEquals(current, scheme) &&
+                    scheme.IsReleaseModifierAvailable)
+                {
+                    if (scheme.ReleaseModifierTapped != null)
+                        scheme.ReleaseModifierTapped();
+                    else
+                        scheme.InvokeHoldOffFuncs(context);
+                }
+            }
+        }
         private readonly Stack<NavigationScheme> _schemeStack = new();
 
         private void SetDisableMenuInputs(bool value)

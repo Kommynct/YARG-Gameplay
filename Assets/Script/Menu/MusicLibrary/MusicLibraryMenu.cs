@@ -145,6 +145,8 @@ namespace YARG.Menu.MusicLibrary
         [SerializeField]
         private LayoutElement _helpBarSpacer;
 
+        private bool _persistentSectionNavigation;
+
         protected override int ExtraListViewPadding => 15;
         protected override bool CanScroll => !_popupMenu.IsOpen || _popupMenu.IsSectionPreview;
 
@@ -499,7 +501,7 @@ namespace YARG.Menu.MusicLibrary
                         hide: true
                     ) :
                     CreateGreenEntry(),
-                new NavigationScheme.Entry(MenuAction.Red, "Menu.Common.Back", Back, hide: true),
+                new NavigationScheme.Entry(MenuAction.Red, "Menu.Common.Back", BackFromLibraryNavigation, hide: true),
                 yellowEntry,
                 blueEntry,
                 new NavigationScheme.Entry(MenuAction.Select, "Menu.MusicLibrary.MoreOptions", OpenMoreOptions),

@@ -241,6 +241,8 @@ namespace YARG.Song
                 }
                 SongSorting.SortEntries(_songCache, _sortedSongs);
                 FillContainers();
+                ScoreContainer.InvalidateScoreCache();
+                ScoreContainer.ClassifyFreeHarmonyScores();
                 // After FillContainers, so Setlist.Changed subscribers resolve songs against the new library
                 Setlist.ReplaceUpdatedSongHashes(updatedSongHashes);
                 stopwatch.Stop();
