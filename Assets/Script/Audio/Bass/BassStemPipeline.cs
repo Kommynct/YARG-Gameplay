@@ -204,6 +204,213 @@ namespace YARG.Audio.BASS
             return removed;
         }
 
+        // One source may represent several stems in a multichannel file. Analyze the
+        // unprocessed source once, before the playback mixer starts pulling samples.
+        internal double FindIntroAudio()
+        {
+            var sources = new HashSet<int>();
+            var samples = new float[8192];
+            double earliest = 20;
+            double onset = double.NaN;
+            foreach (var stem in _stemDatas)
+            {
+                int handle = stem.Source.Handle;
+                if (!sources.Add(handle))
+                {
+                    continue;
+                }
+
+                if (!TryFindSourceOnset(handle, samples, earliest, out var sourceOnset))
+                {
+                    return double.NaN;
+                }
+
+                if (sourceOnset < earliest)
+                {
+                    earliest = onset = sourceOnset;
+                    if (onset == 0)
+                    {
+                        break;
+                    }
+                }
+            }
+
+            return onset;
+        }
+
+        private static bool TryFindSourceOnset(int handle, float[] samples, double limit, out double onset)
+        {
+            onset = double.PositiveInfinity;
+            var info = Bass.ChannelGetInfo(handle);
+            if (info.Channels <= 0 || info.Frequency <= 0 || info.Channels > samples.Length)
+            {
+                return false;
+            }
+
+            int stride = info.Channels;
+            int framesPerBlock = Math.Min(samples.Length / stride, Math.Max(1, info.Frequency / 20));
+            int blockSize = framesPerBlock * stride;
+            long sampleLimit = (long) Math.Ceiling(limit * info.Frequency) * stride;
+            long originalPosition = Bass.ChannelGetPosition(handle);
+            if (originalPosition < 0 || (originalPosition != 0 && !Bass.ChannelSetPosition(handle, 0)))
+            {
+                return false;
+            }
+
+            bool restoreSucceeded;
+            bool readSucceeded = true;
+            try
+            {
+                for (long position = 0; position < sampleLimit;)
+                {
+                    int requested = (int) Math.Min(blockSize, sampleLimit - position);
+                    int bytes = Bass.ChannelGetData(handle, samples, requested * sizeof(float) | (int) DataFlags.Float);
+                    if (bytes <= 0)
+                    {
+                        readSucceeded = bytes < 0 && Bass.LastError == Errors.Ended;
+                        break;
+                    }
+
+                    int count = bytes / sizeof(float);
+                    if (count % stride != 0 || count == 0)
+                    {
+                        readSucceeded = false;
+                        break;
+                    }
+
+                    if (!IntroSilence.IsSilent(samples, count, stride))
+                    {
+                        onset = (position / stride) / (double) info.Frequency;
+                        break;
+                    }
+
+                    position += count;
+                }
+            }
+            finally
+            {
+                restoreSucceeded = Bass.ChannelSetPosition(handle, originalPosition);
+            }
+
+            return readSucceeded && restoreSucceeded;
+        }
+
+        internal double FindTrailingSilence()
+        {
+            var sources = new HashSet<int>();
+            var samples = new float[65536];
+            double latest = 0;
+            foreach (var stem in _stemDatas)
+            {
+                int handle = stem.Source.Handle;
+                if (!sources.Add(handle))
+                {
+                    continue;
+                }
+
+                if (!TryFindSourceTrailingSilence(handle, samples, latest, out double start))
+                {
+                    return double.NaN;
+                }
+                latest = Math.Max(latest, start);
+            }
+            return sources.Count == 0 ? double.NaN : latest;
+        }
+
+        private static bool TryFindSourceTrailingSilence(int handle, float[] samples,
+            double minimum, out double start)
+        {
+            start = double.NaN;
+            var info = Bass.ChannelGetInfo(handle);
+            if (info.Frequency <= 0 || info.Channels <= 0 || info.Channels > samples.Length)
+            {
+                return false;
+            }
+
+            // BASS positions use the source sample format, even when reading floats.
+            long secondBytes = Bass.ChannelSeconds2Bytes(handle, 1);
+            long lengthBytes = Bass.ChannelGetLength(handle);
+            long frameBytes = secondBytes / info.Frequency;
+            long originalPosition = Bass.ChannelGetPosition(handle);
+            if (frameBytes <= 0 || secondBytes % info.Frequency != 0 || lengthBytes < 0 ||
+                lengthBytes % frameBytes != 0 || originalPosition < 0)
+            {
+                return false;
+            }
+
+            long length = lengthBytes / frameBytes;
+            bool restored;
+            long boundary = -1;
+            try
+            {
+                bool Read(long frame, int frames)
+                {
+                    long position = frame * frameBytes;
+                    if (!Bass.ChannelSetPosition(handle, position) ||
+                        Bass.ChannelGetPosition(handle) != position)
+                    {
+                        return false;
+                    }
+
+                    int bytes = frames * info.Channels * sizeof(float);
+                    if (Bass.ChannelGetData(handle, samples, bytes | (int) DataFlags.Float) != bytes ||
+                        Bass.ChannelGetPosition(handle) != (frame + frames) * frameBytes)
+                    {
+                        return false;
+                    }
+
+                    // An underestimated decoder length cannot certify the suffix.
+                    if (frame + frames == length)
+                    {
+                        int extra = Bass.ChannelGetData(handle, samples,
+                            info.Channels * sizeof(float) | (int) DataFlags.Float);
+                        if (extra >= 0 || Bass.LastError != Errors.Ended)
+                        {
+                            return false;
+                        }
+                        // The EOF probe must not overwrite the decoded window.
+                        if (!Bass.ChannelSetPosition(handle, position) ||
+                            Bass.ChannelGetData(handle, samples, bytes | (int) DataFlags.Float) != bytes)
+                        {
+                            return false;
+                        }
+                    }
+                    return true;
+                }
+
+                // Even a shorter stem must validate its reported end before it can
+                // be excluded using another stem's already-proven boundary.
+                if (length == 0)
+                {
+                    if (Bass.ChannelSetPosition(handle, 0) &&
+                        Bass.ChannelGetData(handle, samples,
+                            info.Channels * sizeof(float) | (int) DataFlags.Float) < 0 &&
+                        Bass.LastError == Errors.Ended)
+                    {
+                        boundary = 0;
+                    }
+                }
+                else
+                {
+                    long lower = Math.Min(length - 1, (long) Math.Ceiling(minimum * info.Frequency));
+                    boundary = IntroSilence.FindTrailingSilenceFrame(length, lower,
+                        info.Frequency, info.Channels, samples, Read);
+                }
+            }
+            finally
+            {
+                restored = Bass.ChannelSetPosition(handle, originalPosition);
+            }
+
+            if (!restored || boundary < 0)
+            {
+                return false;
+            }
+
+            start = boundary / (double) info.Frequency;
+            return true;
+        }
+
         public void SetSpeed(float speed, float pitch) => _tempoStream.SetSpeed(speed, pitch);
 
         public void SetAttributeWriter(Func<int, ChannelAttribute, float, bool>? writer) =>

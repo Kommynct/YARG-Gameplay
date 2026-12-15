@@ -56,6 +56,9 @@ namespace YARG.Gameplay
 
         // Set once a video background is loaded.
         private BackgroundVideoController _video;
+        private bool _videoSelectionPending = true;
+        public bool HasPendingVideoOutro => _videoSelectionPending ||
+            (_video != null && _video.HasPendingPlayback);
 
         internal const float FADE_DURATION = 0.5f;
 
@@ -304,6 +307,7 @@ namespace YARG.Gameplay
             }
             finally
             {
+                _videoSelectionPending = false;
                 _venueReady.TrySetResult();
             }
         }
@@ -879,9 +883,19 @@ namespace YARG.Gameplay
             _video = new BackgroundVideoController(GameManager, _videoPlayer,
                 followsSong: _source == VenueSource.Song,
                 curtain: _type == BackgroundType.Video ? _venueFadeOverlay : null);
+            _videoPlayer.prepareCompleted -= OnVideoPrepared;
             _videoPlayer.prepareCompleted += OnVideoPrepared;
-            _videoPlayer.Prepare();
-            enabled = true;
+            try
+            {
+                _videoPlayer.Prepare();
+                enabled = _video.HasPendingPlayback;
+            }
+            catch
+            {
+                _video.Dispose();
+                _video = null;
+                throw;
+            }
         }
 
         private void Update()
@@ -1513,6 +1527,7 @@ namespace YARG.Gameplay
 
         public void Dispose()
         {
+            _video?.Dispose();
             if (VIDEO_PATH != null)
             {
                 File.Delete(VIDEO_PATH);
