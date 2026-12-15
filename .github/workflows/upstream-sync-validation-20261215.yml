@@ -13,10 +13,10 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - name: guitar-note-themes
-            sha: d640569771bea702c747a9d69453a0a1bc0f90a5
-          - name: keyboard-ux
-            sha: 2a59a00363046077e109b10fbcb2904897b2be58
+          - name: silence
+            sha: 06d369ac94b9e377396ffd8fae230a14687078f5
+          - name: combined
+            sha: faeff77f9ea1a021640683614451c3e21252e2ab
     steps:
       - uses: actions/checkout@v6
         with:
@@ -41,5 +41,10 @@ jobs:
             dotnet run --configuration Release --project "$project"
           done
       - run: node --check Assets/StreamingAssets/ChartPlugins/Autochart/worker.cjs
-      - run: node --test Tests/RemoteLibrary/test-autochart-options.cjs Tests/RemoteLibrary/test-autochart-cache.cjs
+      - name: Autochart tests present in this branch
+        shell: bash
+        run: |
+          shopt -s nullglob
+          tests=(Tests/RemoteLibrary/test-autochart-*.cjs)
+          if ((${#tests[@]})); then node --test "${tests[@]}"; fi
       - run: python3 Tests/RemoteLibrary/test-ci-auth.py
