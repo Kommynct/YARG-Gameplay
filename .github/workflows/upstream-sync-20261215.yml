@@ -1,0 +1,96 @@
+name: Stage upstream gameplay synchronization
+on:
+  push:
+    branches: [sync/20261215-driver]
+permissions:
+  contents: write
+jobs:
+  stage:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    env:
+      GIT_LFS_SKIP_SMUDGE: '1'
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+          lfs: false
+      - name: Merge pinned upstream and align Core submodules
+        shell: bash
+        run: |
+          set -euo pipefail
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          upstream=0dd3f3501f1b662d6bc05d256e3830793fc98374
+          upstream_core=0ddc66675b13b7abe514ab0e8c966407390d971f
+          core_repo=https://github.com/Kommynct/YARG-Gameplay-Core.git
+          git fetch --no-tags https://github.com/YARC-Official/YARG.git "$upstream"
+          failed=0
+          while read -r branch expected core_branch; do
+            echo "::group::$branch"
+            actual=$(git rev-parse "origin/$branch")
+            if [[ "$actual" != "$expected" ]]; then
+              echo "::error::$branch moved: $actual (expected $expected)"
+              failed=1
+              echo "::endgroup::"
+              continue
+            fi
+            core="$upstream_core"
+            if [[ "$core_branch" != upstream ]]; then
+              core=$(git ls-remote "$core_repo" "refs/heads/sync/20261215/$core_branch" | cut -f1)
+              if [[ -z "$core" ]]; then
+                echo "::error::Core staging branch $core_branch unavailable"
+                failed=1
+                echo "::endgroup::"
+                continue
+              fi
+            fi
+            git switch --detach "$expected"
+            if ! git merge --no-ff --no-commit "$upstream"; then
+              echo "Checking merge conflicts"
+            fi
+            if git rev-parse -q --verify MERGE_HEAD; then
+              git update-index --cacheinfo "160000,$core,YARG.Core"
+              if [[ "$core_branch" != upstream ]]; then
+                if git ls-files -u -- .gitmodules | grep -q .; then
+                  git checkout --ours -- .gitmodules
+                fi
+                git config -f .gitmodules 'submodule.Assets/Plugins/YARG.Core.url' "$core_repo"
+                git add .gitmodules
+              fi
+              conflicts=$(git diff --name-only --diff-filter=U)
+              if [[ -n "$conflicts" ]]; then
+                echo "::error::Merge conflicts in $branch"
+                git status --short | grep -E '^(UU|AA|DD|DU|UD|AU|UA)' || true
+                printf '%s\n' "$conflicts"
+                git diff --cc -- $conflicts | head -c 45000 || true
+                git merge --abort
+                failed=1
+                echo "::endgroup::"
+                continue
+              fi
+              git commit --no-edit
+            elif ! git merge-base --is-ancestor "$upstream" HEAD; then
+              echo "::error::Upstream merge did not start"
+              failed=1
+              echo "::endgroup::"
+              continue
+            fi
+            git merge-base --is-ancestor "$expected" HEAD
+            git merge-base --is-ancestor "$upstream" HEAD
+            test "$(git rev-parse HEAD:YARG.Core)" = "$core"
+            git -c core.whitespace=cr-at-eol diff --check "$upstream" HEAD || echo "::warning::Existing fork whitespace differences; preserving source formatting"
+            git push origin "HEAD:refs/heads/sync/20261215/$branch"
+            echo "$branch $(git rev-parse HEAD) core=$core" >> "$GITHUB_STEP_SUMMARY"
+            echo "::endgroup::"
+          done <<'BRANCHES'
+          combined 1c28d44eb63997229af593c090536e6834cbbe0e combined
+          feature/combined-native-keyboard-ux 4087958dcb9d8baf6ccbd8455f7262ee9db810ac combined
+          feature/configurable-menu-repeat 0a61aa977b06841e748f0773d9468f0c76b9deac upstream
+          feature/early-song-completion 8443809f1f7e79f55899627cc3b03c4195efa41c feature/early-song-completion
+          feature/guitar-note-themes 393a6e4f74c8ac5145fbcf774504dfedd5d23bb9 feature/guitar-note-themes
+          feature/immediate-section-navigation afd2e945e4034e6a2c232fae43959c6bfb33fc02 upstream
+          feature/nofail-meter-notification 7bb1cb9e3198653a65d212259c5f7cf6b9385380 feature/nofail-meter-notification
+          feature/skip-intro-silence 9eda3005426e3337baf73937916ed8c98534c feature/early-song-completion
+          BRANCHES
+          exit "$failed"
