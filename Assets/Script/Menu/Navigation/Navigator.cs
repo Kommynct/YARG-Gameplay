@@ -69,13 +69,14 @@ namespace YARG.Menu.Navigation
         {
             public readonly NavigationContext Context;
             public readonly bool IsIntercepted;
-            public double NextRepeatTime;
+            public double LastActionTime;
+            public int RepeatCount;
 
             public RepeatContext(NavigationContext context, bool isIntercepted = false)
             {
                 Context = context;
                 IsIntercepted = isIntercepted;
-                NextRepeatTime = Time.realtimeSinceStartupAsDouble + INPUT_REPEAT_COOLDOWN;
+                LastActionTime = Time.realtimeSinceStartupAsDouble;
             }
         }
 
@@ -198,7 +199,8 @@ namespace YARG.Menu.Navigation
                     settings.MenuRepeatMinimumInterval.Value);
                 if (time >= repeat.LastActionTime + interval)
                 {
-                    repeat.NextRepeatTime = time + INPUT_REPEAT_TIME;
+                    repeat.LastActionTime = time;
+                    repeat.RepeatCount++;
                     var repeatContext = repeat.Context.AsRepeat();
                     if (repeat.IsIntercepted)
                     {
