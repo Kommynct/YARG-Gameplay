@@ -117,6 +117,7 @@ namespace YARG.Settings.Metadata
         public override void OnTabEnter()
         {
             _ignoredPathContents.Clear();
+            CustomContentManager.ThemePresets.RefreshFolders();
 
             _watcher = new FileSystemWatcher(CustomContentManager.CustomizationDirectory, "*.json")
             {

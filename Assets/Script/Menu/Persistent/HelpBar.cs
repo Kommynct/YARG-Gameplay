@@ -29,6 +29,7 @@ namespace YARG.Menu.Persistent
         private MenuAction? _verticalDirectionsModifier;
         private NavigationScheme _scheme;
         private Canvas _canvas;
+        private Func<bool> _showPersistentVerticalDirections;
 
         protected override void SingletonAwake()
         {
@@ -54,6 +55,7 @@ namespace YARG.Menu.Persistent
             _directionButton = null;
             _verticalDirectionsModifier = null;
             _scheme = null;
+            _showPersistentVerticalDirections = null;
             foreach (var button in _buttons)
             {
                 button.gameObject.SetActive(false);

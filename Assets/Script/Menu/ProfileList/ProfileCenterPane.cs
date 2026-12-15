@@ -212,6 +212,23 @@ namespace YARG.Menu.ProfileList
 
         private void RemoveUnusedDropdownOptions(YargProfile profile)
         {
+            if (profile.GameMode != GameMode.FiveFretGuitar)
+            {
+                foreach (var preset in CustomContentManager.ThemePresets.DefaultPresets
+                    .Concat(CustomContentManager.ThemePresets.CustomPresets))
+                {
+                    if (preset.SupportedStyles.Count == 1 && preset.SupportedStyles[0] == VisualStyle.FiveFretGuitar)
+                    {
+                        int index = _themesByIndex.IndexOf(preset.Id);
+                        if (index >= 0)
+                        {
+                            _themesByIndex.RemoveAt(index);
+                            _themeDropdown.options.RemoveAt(index);
+                        }
+                    }
+                }
+            }
+
             for (int i = _enginePresetsByIndex.Count - 1; i >= 0; i--)
             {
                 if (!ProfileSettingsCatalog.IsEngineAllowed(profile.GameMode, _enginePresetsByIndex[i]))
