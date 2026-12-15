@@ -13,14 +13,10 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - name: menu-repeat
-            sha: b25e255c8d90a8cdbcb13d8d94df0b85c18df6dd
-          - name: early-completion
-            sha: 497a497e4b516394d547ff795ba46e7bf0e0aee4
-          - name: section-navigation
-            sha: 91205d4e68ffe825f2f154a4ca7d2b7145f6939e
-          - name: nofail
-            sha: 6f525322a956932e3f8f69c0b09ff8a5316d215d
+          - name: guitar-note-themes
+            sha: d640569771bea702c747a9d69453a0a1bc0f90a5
+          - name: keyboard-ux
+            sha: 2a59a00363046077e109b10fbcb2904897b2be58
     steps:
       - uses: actions/checkout@v6
         with:
