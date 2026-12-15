@@ -1,4 +1,4 @@
-name: Reconcile common upstream base and stage feature merges
+name: Reconcile branch-specific upstream conflicts
 on:
   push:
     branches: [sync/20261215-driver]
@@ -15,251 +15,89 @@ jobs:
         with:
           fetch-depth: 0
           lfs: false
-      - name: Reconcile common patch base
+      - name: Stage feature branches with reviewed conflict resolutions
         shell: bash
         run: |
           set -euo pipefail
           git config user.name 'github-actions[bot]'
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
           upstream=0dd3f3501f1b662d6bc05d256e3830793fc98374
-          upstream_core=0ddc66675b13b7abe514ab0e8c966407390d971f
-          original_base=3ddf8d610dffeaefa63e11a5ad46137dbe35d5a3
-          git remote add upstream https://github.com/YARC-Official/YARG.git
-          git fetch --no-tags upstream "$upstream"
-          git switch --detach "$original_base"
-          git merge --no-ff --no-commit "$upstream" || git rev-parse --verify MERGE_HEAD
-          python3 - <<'PY'
+          base=94c54e7811d75e6141db816f2965a2b2ccdf1ccf
+          core_repo=https://github.com/Kommynct/YARG-Gameplay-Core.git
+          git merge-base --is-ancestor "$upstream" "$base"
+          cat > "$RUNNER_TEMP/resolve.py" <<'PY'
           from pathlib import Path
-          import re, subprocess
+          import re
+          import subprocess
           
-          ROOT = Path("Assets/Script")
-          def edit(path, transform):
+          marker = re.compile(r"^<<<<<<< [^\n]*\n(.*?)^=======\n(.*?)^>>>>>>> [^\n]*\n", re.M | re.S)
+          def resolve(path, ours, theirs):
+              # Only resolve reviewed, narrowly identified conflicts. Leave all others unmerged.
+              if path.endswith("/BassStemPipeline.cs"):
+                  if "FindIntroAudio()" in ours and "SetSpeed(float speed, bool shiftPitch)" in ours and "SetSpeed(float speed, float pitch)" in theirs:
+                      return ours.replace("        public void SetSpeed(float speed, bool shiftPitch) => _tempoStream.SetSpeed(speed, shiftPitch);\n", theirs)
+              if path.endswith("/GameManager.cs"):
+                  if "private bool EndSong(bool skipOutro = false)" in ours and "public double GetVideoPlaybackTime(" in theirs:
+                      return theirs.replace("private bool EndSong()", "private bool EndSong(bool skipOutro = false)")
+              if path.endswith("/PlayerNameDisplay.cs"):
+                  if "_showingIntro;" in ours and "_additionalNeedles" in theirs:
+                      return ours + theirs
+              if path.endswith("/DifficultySelectMenu.cs"):
+                  if "using YARG.RemoteLibrary;" in ours and "using static YARG.Menu.DifficultySelect.PlayerSelectionRules;" in theirs:
+                      return ours + theirs
+              if path.endswith("/MusicLibraryMenu.cs"):
+                  if "_persistentSectionNavigation;" in ours and "_helpBarSpacer;" in theirs:
+                      return theirs + ours
+                  if "BackFromLibraryNavigation" in ours and "CreateGreenEntry()," in theirs:
+                      return theirs.replace("MenuAction.Red, \"Menu.Common.Back\", Back,", "MenuAction.Red, \"Menu.Common.Back\", BackFromLibraryNavigation,")
+              if path.endswith("/Navigator.cs"):
+                  if "public double LastActionTime;" in ours and "public readonly bool IsIntercepted;" in theirs:
+                      return "            public readonly bool IsIntercepted;\n" + ours
+                  if "LastActionTime = Time.realtimeSinceStartupAsDouble;" in ours and "IsIntercepted = isIntercepted;" in theirs:
+                      return "                IsIntercepted = isIntercepted;\n" + ours
+                  if "repeat.LastActionTime = time;" in ours and "TryIntercept(repeatContext);" in theirs:
+                      return "                    repeat.LastActionTime = time;\n                    repeat.RepeatCount++;\n" + theirs.replace("                    repeat.NextRepeatTime = time + INPUT_REPEAT_TIME;\n", "")
+                  if "_modifier = new();" in ours and "_interceptedPresses = new();" in theirs:
+                      return theirs + ours
+              if path.endswith("/HelpBar.cs"):
+                  if "_showPersistentVerticalDirections;" in ours and "private NavigationScheme _scheme;" in theirs:
+                      return theirs + ours
+                  if "_showPersistentVerticalDirections = null;" in ours and "_scheme = null;" in theirs:
+                      return theirs + ours
+                  if "entry.Action == scheme.ReleaseModifier && !_modifierVisible" in ours and not theirs.strip():
+                      return ours
+              return None
+          
+          conflicts = subprocess.check_output(["git", "diff", "--name-only", "--diff-filter=U"], text=True).splitlines()
+          for path in conflicts:
+              if path == "YARG.Core":
+                  continue
               p = Path(path)
               raw = p.read_bytes()
-              text = raw.decode("utf-8")
-              crlf = "\r\n" in text
-              text = text.replace("\r\n", "\n")
-              out = transform(text)
-              if out == text:
-                  raise RuntimeError(f"No change in {p}")
-              p.write_bytes((out.replace("\n", "\r\n") if crlf else out).encode("utf-8"))
-          def replace(text, old, new):
-              if text.count(old) != 1:
-                  raise RuntimeError(f"Expected one match, got {text.count(old)}: {old[:120]}")
-              return text.replace(old, new, 1)
-          def resolve(text, choices):
-              pattern = r"(?m)^<<<<<<< [^\n]*\n(.*?)^=======\n(.*?)^>>>>>>> [^\n]*\n"
-              seen = []
+              try:
+                  s = raw.decode("utf-8")
+              except UnicodeDecodeError:
+                  print("Unresolved binary:", path)
+                  continue
+              crlf = "\r\n" in s
+              s = s.replace("\r\n", "\n")
+              unresolved = []
               def pick(m):
-                  ours, theirs = m.groups()
-                  for token, side in choices:
-                      if token in ours or token in theirs:
-                          seen.append(token)
-                          return (ours, theirs)[side]
-                  raise RuntimeError(f"Unexpected conflict: {m.group(0)[:600]}")
-              result = re.sub(pattern, pick, text, flags=re.S)
-              if sorted(seen) != sorted(token for token, _ in choices):
-                  raise RuntimeError(f"Unexpected conflict set: {seen}")
-              return result
-          
-          def background(s):
-              s = resolve(s, [("private double _videoStartTime", 1), ("_video?.Update()", 1),
-                              ("const double startTimeThreshold", 1)])
-              # Upstream now fits the decoded image into the target texture itself.
-              s = re.sub(r"(?m)^                // VLC supplies the video's native texture size[^\n]*\n"
-                         r"                // Fit either texture[^\n]*\n"
-                         r"                var aspect = [^\n]*\n"
-                         r"                if \(aspect == null\)[^\n]*\n"
-                         r"                aspect.aspectMode[^\n]*\n"
-                         r"                if \(_videoPlayer.targetTexture != null[^\n]*\n"
-                         r"                    aspect.aspectRatio[^\n]*\n", "", s)
-              return s
-          edit(ROOT / "Gameplay/BackgroundManager.cs", background)
-          
-          # Upstream replaced the old seek/timing state machine; use the new implementation,
-          # then carry forward the fork's Linux runtime compatibility and preparation fallback.
-          subprocess.run(["git", "checkout", "--theirs", "--", str(ROOT / "Gameplay/YargVideoPlayer.cs")], check=True)
-          def video(s):
-              s = replace(s, "using System;\n", "using System;\nusing System.Collections;\n")
-              s = replace(s, "    private bool _vlcPreparedFired = false;\n",
-                          "    private bool _vlcPreparedFired = false;\n    private int _prepareVersion;\n")
-              s = replace(s, "            _ = _vlcPlayer.OpenAsync(_url, VLC_MEDIA_OPTIONS);",
-          """            int version = ++_prepareVersion;
-          #if UNITY_STANDALONE_LINUX || UNITY_EDITOR_LINUX
-                      // The packaged Linux VLC revision predates the parser API used by OpenAsync.
-                      // Background files are local. Open retains upstream per-media decoder options.
-                      try
-                      {
-                          _vlcPlayer.Open(_url, VLC_MEDIA_OPTIONS);
-                      }
-                      catch (Exception ex)
-                      {
-                          RecoverVlcPreparation(ex.Message);
-                          return;
-                      }
-          #else
-                      _ = _vlcPlayer.OpenAsync(_url, VLC_MEDIA_OPTIONS);
-          #endif
-                      StartCoroutine(WatchVlcPreparation(version));""")
-              s = replace(s, "    private void TryInitializeVLC()\n    {\n",
-          """    private void TryInitializeVLC()
-              {
-          #if UNITY_STANDALONE_LINUX || UNITY_EDITOR_LINUX
-                  if (SystemInfo.graphicsDeviceType == UnityEngine.Rendering.GraphicsDeviceType.OpenGLCore &&
-                      SystemInfo.graphicsDeviceName.IndexOf("llvmpipe", StringComparison.OrdinalIgnoreCase) >= 0)
-                  {
-                      YargLogger.LogInfo("[YargVideoPlayer] Using Unity VideoPlayer for software OpenGL. VLC rejects the software rasterizer.");
-                      if (_vlcPlayer != null) _vlcPlayer.enabled = false;
-                      SwitchToVideoPlayerFallback();
-                      return;
-                  }
-          #endif
-          """)
-              s = replace(s, "            _timeWatch.Start();\n            YargLogger.LogInfo(",
-                          "            _timeWatch.Start();\n            _vlcPlayer.OnPlayerStateChanged.AddListener(OnVlcPreparationStateChanged);\n            YargLogger.LogInfo(")
-              s = replace(s, "    private void SwitchToVideoPlayerFallback()\n",
-          """    private IEnumerator WatchVlcPreparation(int version)
-              {
-                  yield return new WaitForSecondsRealtime(10f);
-                  if (usingVlc && version == _prepareVersion && !_vlcPreparedFired)
-                      RecoverVlcPreparation("VLC did not produce a video texture within ten seconds.");
-              }
-          
-              private void OnVlcPreparationStateChanged(LibVLCSharp.VLCState state)
-              {
-                  if (usingVlc && !_vlcPreparedFired && state == LibVLCSharp.VLCState.Error)
-                      RecoverVlcPreparation("VLC reported a preparation error.");
-              }
-          
-              private void RecoverVlcPreparation(string reason)
-              {
-                  if (!usingVlc)
-                      return;
-          
-                  YargLogger.LogWarning("[YargVideoPlayer] " + reason + " Retrying the same video with Unity VideoPlayer.");
-                  _usingVLC = false;
-                  _timeWatch?.Stop();
-                  try
-                  {
-                      _vlcPlayer.Stop();
-                  }
-                  catch (Exception ex)
-                  {
-                      YargLogger.LogWarning("[YargVideoPlayer] VLC stop failed: " + ex.Message);
-                  }
-                  _vlcPlayer.enabled = false;
-                  SwitchToVideoPlayerFallback();
-                  Prepare();
-              }
-          
-              private void SwitchToVideoPlayerFallback()
-          """)
-              s = replace(s, "    public Camera targetCamera => _unityVideoPlayer?.targetCamera;",
-          """    public double diagnosticPictureTime
-              {
-                  get
-                  {
-                      if (usingVlc)
-                          return resumePictureTime;
-                      if (_unityVideoPlayer.frame >= 0 && _unityVideoPlayer.frameRate > 0)
-                          return _unityVideoPlayer.frame / (double) _unityVideoPlayer.frameRate;
-                      return time;
-                  }
-              }
-          
-              public void SynchronizeUnitySourceTime(double sourceTime)
-              {
-                  if (usingVlc || !_unityVideoPlayer.isPrepared || !_unityVideoPlayer.isPlaying)
-                      return;
-          
-                  if (_unityVideoPlayer.timeReference != VideoTimeReference.ExternalTime)
-                  {
-                      _unityVideoPlayer.timeReference = VideoTimeReference.ExternalTime;
-                      if (_unityVideoPlayer.canSetSkipOnDrop)
-                          _unityVideoPlayer.skipOnDrop = true;
-                  }
-          
-                  _unityVideoPlayer.externalReferenceTime = Math.Max(0, sourceTime);
-              }
-          
-              public Camera targetCamera => _unityVideoPlayer?.targetCamera;""")
-              s = replace(s, "        _unityVideoPlayer.url = _url;\n        _unityVideoPlayer.renderMode = UnityRenderMode;\n        ApplyUnityMode();\n        // (Re)wire",
-                          "        _unityVideoPlayer.url = _url;\n        _unityVideoPlayer.renderMode = UnityRenderMode;\n        ApplyUnityMode();\n        _unityVideoPlayer.timeReference = VideoTimeReference.Freerun;\n        // (Re)wire")
-              return s
-          edit(ROOT / "Gameplay/YargVideoPlayer.cs", video)
-          
-          def controller(s):
-              s = replace(s, "using System;\n", "using System;\nusing Newtonsoft.Json;\nusing YARG.Core.Logging;\n")
-              s = replace(s, "        private bool _prepared;\n",
-                          '        private readonly bool _videoDiagnostics = Environment.GetEnvironmentVariable("YARG_VIDEO_DIAGNOSTICS") == "1";\n        private float _nextVideoDiagnostic;\n        private bool _prepared;\n')
-              s = replace(s, "        public void Update()\n        {\n",
-          """        public void Update()
-                  {
-                      if (_videoDiagnostics && _followsSong && _prepared &&
-                          Time.unscaledTime >= _nextVideoDiagnostic)
-                      {
-                          _nextVideoDiagnostic = Time.unscaledTime + 5f;
-                          var texture = _videoPlayer.targetTexture;
-                          YargLogger.LogInfo("[SongVideo] " + JsonConvert.SerializeObject(new
-                          {
-                              songSeconds = _gameManager.GetVideoPlaybackTime(),
-                              videoSeconds = _videoPlayer.diagnosticPictureTime,
-                              reportedVideoSeconds = _videoPlayer.time,
-                              offsetSeconds = _videoStartTime,
-                              speed = _videoPlayer.playbackSpeed,
-                              paused = _videoPlayer.isPaused,
-                              seeking = _heldSeekPending || _parkState == ParkState.Seeking,
-                              started = _videoStarted,
-                              width = texture != null ? texture.width : 0,
-                              height = texture != null ? texture.height : 0
-                          }));
-                      }
-          
-          """)
-              s = replace(s, "            RevealVideoWhenPlaying(force: false);",
-          """            if (_followsSong && !_gameManager.Paused && !double.IsNaN(_videoEndTime))
-                          _videoPlayer.SynchronizeUnitySourceTime(time + _videoStartTime);
-          
-                      RevealVideoWhenPlaying(force: false);""")
-              return s
-          edit(ROOT / "Gameplay/BackgroundVideoController.cs", controller)
-          edit(ROOT / "Menu/MusicLibrary/SongView.cs",
-               lambda s: resolve(s, [("var scoreInfoMode", 1)]))
-          def song_container(s):
-              s = resolve(s, [("internal static IEnumerable<SongEntry> UnfilteredSongs", 1),
-                              ("ScoreContainer.ClassifyFreeHarmonyScores();", 0)])
-              return replace(s, "                FillContainers();\n                // After FillContainers",
-                             "                FillContainers();\n                ScoreContainer.ClassifyFreeHarmonyScores();\n                // After FillContainers")
-          edit(ROOT / "Song/SongContainer.cs", song_container)
+                  result = resolve(path, *m.groups())
+                  if result is None:
+                      unresolved.append(m.group(0))
+                      return m.group(0)
+                  return result
+              out = marker.sub(pick, s)
+              if unresolved:
+                  print("UNRESOLVED", path, len(unresolved), flush=True)
+                  for chunk in unresolved:
+                      print(chunk[:18000], flush=True)
+              else:
+                  print("RESOLVED", path, flush=True)
+                  p.write_bytes((out.replace("\n", "\r\n") if crlf else out).encode("utf-8"))
+                  subprocess.run(["git", "add", "--", path], check=True)
           PY
-          git add Assets/Script/Gameplay/BackgroundManager.cs Assets/Script/Gameplay/YargVideoPlayer.cs Assets/Script/Gameplay/BackgroundVideoController.cs Assets/Script/Menu/MusicLibrary/SongView.cs Assets/Script/Song/SongContainer.cs
-          git update-index --cacheinfo "160000,$upstream_core,YARG.Core"
-          if [[ -n "$(git diff --name-only --diff-filter=U)" ]]; then
-            git diff --name-only --diff-filter=U
-            git diff --cc
-            exit 1
-          fi
-          git diff --cached --check -- Assets/Script/Gameplay/BackgroundManager.cs Assets/Script/Gameplay/YargVideoPlayer.cs Assets/Script/Gameplay/BackgroundVideoController.cs Assets/Script/Menu/MusicLibrary/SongView.cs Assets/Script/Song/SongContainer.cs || true
-          git commit -m 'Merge upstream dev into shared gameplay patch base; adapt video and remote-library integration'
-          git merge-base --is-ancestor "$original_base" HEAD
-          git merge-base --is-ancestor "$upstream" HEAD
-          # Fetch only LFS paths referenced by commits newly introduced into the fork.
-          lfs_plan=$(LC_ALL=C git lfs push --dry-run origin HEAD)
-          printf '%s\n' "$lfs_plan"
-          mapfile -t lfs_paths < <(printf '%s\n' "$lfs_plan" | sed -n 's/^push [0-9a-f]\{64\} => //p' | sort -u)
-          if (( ${#lfs_paths[@]} > 0 )); then
-            include=$(IFS=,; echo "${lfs_paths[*]}")
-            mapfile -t revisions < <(git log --format=%H "$original_base..$upstream" -- "${lfs_paths[@]}")
-            git lfs fetch --include="$include" --exclude="" upstream "$upstream" "${revisions[@]}"
-          fi
-          git push origin HEAD:refs/heads/sync/20261215/shared-base
-          echo "BASE_SHA=$(git rev-parse HEAD)" >> "$GITHUB_ENV"
-      - name: Stage feature branches against reconciled base
-        shell: bash
-        run: |
-          set -euo pipefail
-          upstream=0dd3f3501f1b662d6bc05d256e3830793fc98374
-          core_repo=https://github.com/Kommynct/YARG-Gameplay-Core.git
           failed=0
           while read -r branch expected core core_url; do
             echo "::group::$branch"
@@ -271,18 +109,18 @@ jobs:
               continue
             fi
             git switch --detach "$expected"
-            git merge --no-ff --no-commit "$BASE_SHA" || git rev-parse --verify MERGE_HEAD
+            git merge --no-ff --no-commit "$base" || git rev-parse --verify MERGE_HEAD
             git update-index --cacheinfo "160000,$core,YARG.Core"
             if [[ "$core_url" == fork ]]; then
               if git ls-files -u -- .gitmodules | grep -q .; then git checkout --ours -- .gitmodules; fi
               git config -f .gitmodules 'submodule.Assets/Plugins/YARG.Core.url' "$core_repo"
               git add .gitmodules
             fi
+            python3 "$RUNNER_TEMP/resolve.py"
             conflicts=$(git diff --name-only --diff-filter=U)
             if [[ -n "$conflicts" ]]; then
-              echo "::error::Merge conflicts in $branch"
+              echo "::error::Remaining merge conflicts in $branch"
               printf '%s\n' "$conflicts"
-              git diff --cc | head -c 65000 || true
               git merge --abort
               failed=1
             else
@@ -295,11 +133,10 @@ jobs:
             fi
             echo "::endgroup::"
           done <<'BRANCHES'
-          feature/nofail-meter-notification 7bb1cb9e3198653a65d212259c5f7cf6b9385380 c9367f4684f98f26c07686bf5389aeddf3b11315 fork
           feature/configurable-menu-repeat 0a61aa977b06841e748f0773d9468f0c76b9deac 0ddc66675b13b7abe514ab0e8c966407390d971f upstream
           feature/early-song-completion 8443809f1f7e79f55899627cc3b03c4195efa41c cbf62f06a6f9ed88099a1cd1ed29a0b1d1fb625e fork
-          feature/skip-intro-silence 9eda3005426e3337baf73937916ed8de8c98534c cbf62f06a6f9ed88099a1cd1ed29a0b1d1fb625e fork
           feature/immediate-section-navigation afd2e945e4034e6a2c232fae43959c6bfb33fc02 0ddc66675b13b7abe514ab0e8c966407390d971f upstream
+          feature/skip-intro-silence 9eda3005426e3337baf73937916ed8de8c98534c cbf62f06a6f9ed88099a1cd1ed29a0b1d1fb625e fork
           feature/guitar-note-themes 393a6e4f74c8ac5145fbcf774504dfedd5d23bb9 bc3889ed0c7c19292bd29ccc061420e6759d2df9 fork
           feature/combined-native-keyboard-ux 4087958dcb9d8baf6ccbd8455f7262ee9db810ac a340579c83d37030ed23468825ddcaa583196742 fork
           combined 1c28d44eb63997229af593c090536e6834cbbe0e a340579c83d37030ed23468825ddcaa583196742 fork
