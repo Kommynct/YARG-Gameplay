@@ -3,11 +3,7 @@ on:
   workflow_dispatch: {}
   push:
     tags: ['yarg-gameplay-v*']
-    branches: [combined]
-    paths:
-      - '.github/workflows/linux-appimage.yml'
-      - '.github/workflows/linux-vlc-runtime.yml'
-      - 'scripts/AppImage/**'
+    branches: [sync/20261215-build]
 permissions:
   contents: read
 concurrency:
