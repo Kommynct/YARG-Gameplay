@@ -67,12 +67,8 @@ namespace YARG.Input
 
         public static bool SuppressDeviceToasts { get; set; } = false;
 
-        // Temporary targeted diagnostics for the controller Select regression.
-        internal static void TraceSelect(string message) => YargLogger.LogFormatInfo("[SELECT_TRACE] {0}", message);
-
         public static void Initialize()
         {
-            TraceSelect("diagnostic build active");
             InputSystem.pollingFrequency = SettingsManager.Settings.InputPollingFrequency.Value;
 
             InputSystem.onEvent += OnEvent;
@@ -152,8 +148,6 @@ namespace YARG.Input
 
         private static void OnMenuInput(YargPlayer player, ref GameInput input)
         {
-            if (input.Action == (int) MenuAction.Select)
-                TraceSelect($"InputManager controller event pressed={input.Button}");
             MenuInput?.Invoke(player, ref input);
         }
 

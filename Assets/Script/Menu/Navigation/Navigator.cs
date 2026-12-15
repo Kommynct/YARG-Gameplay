@@ -809,17 +809,8 @@ namespace YARG.Menu.Navigation
                 helpBar.SetDesktopKeyboardMode(enabled);
         }
 
-        private string DescribeSelectScheme()
-        {
-            if (!_schemeStack.TryPeek(out var scheme)) return "empty stack";
-            return $"depth={_schemeStack.Count}, modifier={scheme.ReleaseModifier}, entries={string.Join(",", scheme.Entries.Select(entry => $"{entry.Action}:{entry.LocalizationKey}"))}";
-        }
-
         private void ProcessInput(YargPlayer player, ref GameInput input)
         {
-            bool trace = input.Action == (int) MenuAction.Select;
-            if (trace)
-                InputManager.TraceSelect($"Navigator pressed={input.Button}, disabled={DisableMenuInputs}, blockers={_inputBlockState.BlockerCount}, loading={LoadingScreen.Instance != null && LoadingScreen.IsActive}, {DescribeSelectScheme()}");
             var modifierKey = (player, (MenuAction)input.Action);
             if (ShouldBlockInputs())
             {
@@ -829,10 +820,7 @@ namespace YARG.Menu.Navigation
             }
 
             if (_modifier.ConsumeCancelled(modifierKey, input.Button))
-            {
-                if (trace) InputManager.TraceSelect("suppressed by modifier cancellation");
                 return;
-            }
 
             if (input.Button)
                 SetDesktopKeyboardMode(false);
@@ -853,7 +841,6 @@ namespace YARG.Menu.Navigation
             }
 
             var context = new NavigationContext(action, player);
-            if (trace) InputManager.TraceSelect($"after keyboard mode update: {DescribeSelectScheme()}");
 
             if (_schemeStack.TryPeek(out var scheme) && scheme.ReleaseModifier == action)
             {
@@ -880,8 +867,6 @@ namespace YARG.Menu.Navigation
 
         private void StartNavigationHold(NavigationContext context)
         {
-            bool trace = context.Action == MenuAction.Select;
-            if (trace) InputManager.TraceSelect($"StartNavigationHold holdTracked={_holdInputs.Any(i => i.Context.IsSameAs(context))}, repeatTracked={_repeatInputs.Any(i => i.Context.IsSameAs(context))}");
             // Skip if the input is already being tracked as a hold
             if (_holdInputs.Any(i => i.Context.IsSameAs(context)))
             {
@@ -986,17 +971,13 @@ namespace YARG.Menu.Navigation
 
             // Capture the scheme this event belongs to before notifying subscribers
             var target = _schemeStack.Count > 0 ? _schemeStack.Peek() : null;
-            bool trace = ctx.Action == MenuAction.Select;
-            if (trace) InputManager.TraceSelect($"dispatch before subscribers: {DescribeSelectScheme()}");
 
             NavigationEvent?.Invoke(ctx);
-            if (trace) InputManager.TraceSelect($"dispatch after subscribers: sameScheme={target != null && _schemeStack.TryPeek(out var current) && ReferenceEquals(current, target)}, {DescribeSelectScheme()}");
 
             // Avoid double notifications if the event handler changed the scheme
             if (target != null && _schemeStack.Count > 0 && ReferenceEquals(_schemeStack.Peek(), target))
             {
                 target.InvokeFuncs(ctx);
-                if (trace) InputManager.TraceSelect("scheme dispatch returned");
             }
         }
 
