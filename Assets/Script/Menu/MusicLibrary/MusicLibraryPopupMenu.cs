@@ -126,14 +126,12 @@ namespace YARG.Menu.MusicLibrary
 
         protected override void OnOpened()
         {
-            YARG.Input.InputManager.TraceSelect($"popup opened: sectionPreview={IsSectionPreview}");
             _menuState = IsSectionPreview ? State.GoToSection : State.Main;
             UpdateForState();
         }
 
         protected override void OnClosed()
         {
-            YARG.Input.InputManager.TraceSelect($"popup closed: sectionPreview={IsSectionPreview}");
             if (IsSectionPreview)
             {
                 IsSectionPreview = false;
