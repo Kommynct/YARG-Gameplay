@@ -51,6 +51,40 @@ namespace YARG.Menu.Navigation
         }
     }
 
+    internal struct SelectTransitionGuard
+    {
+        internal const double QuietSeconds = 0.12;
+
+        private double _until;
+        private bool _awaitingRelease;
+        private bool _active;
+
+        public void Begin(double time)
+        {
+            _active = true;
+            _awaitingRelease = true;
+            _until = time + QuietSeconds;
+        }
+
+        public void Reset() => this = default;
+
+        public bool Consume(bool pressed, double time)
+        {
+            if (!_active) return false;
+
+            // A late release starts the quiet interval too. A lost release cannot lock Select.
+            if ((pressed || !_awaitingRelease) && time >= _until)
+            {
+                Reset();
+                return false;
+            }
+
+            _awaitingRelease = pressed;
+            _until = Math.Max(_until, time + QuietSeconds);
+            return true;
+        }
+    }
+
     internal static class NavigationSchemeStack
     {
         internal static bool TryReplace<T>(Stack<T> stack, T previous, T replacement) where T : class

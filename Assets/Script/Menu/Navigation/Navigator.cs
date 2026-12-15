@@ -110,6 +110,7 @@ namespace YARG.Menu.Navigation
         private readonly List<RepeatContext> _repeatInputs = new();
         private readonly List<NavigationHold> _holdInputs = new();
         private readonly NavigationModifierState<(YargPlayer, MenuAction)> _modifier = new();
+        private SelectTransitionGuard _selectTransition;
 
         private void ClearModifiers()
         {
@@ -811,6 +812,10 @@ namespace YARG.Menu.Navigation
 
         private void ProcessInput(YargPlayer player, ref GameInput input)
         {
+            bool select = input.Action == (int) MenuAction.Select;
+            if (select && _selectTransition.Consume(input.Button, input.Time))
+                return;
+
             var modifierKey = (player, (MenuAction)input.Action);
             if (ShouldBlockInputs())
             {
@@ -857,7 +862,21 @@ namespace YARG.Menu.Navigation
 
             if (input.Button)
             {
-                StartNavigationHold(context);
+                if (select)
+                {
+                    _schemeStack.TryPeek(out var previous);
+                    _selectTransition.Begin(input.Time);
+                    StartNavigationHold(context);
+
+                    // Only a Select that changes the foreground scheme consumes the input burst.
+                    _schemeStack.TryPeek(out var current);
+                    if (ReferenceEquals(previous, current))
+                        _selectTransition.Reset();
+                }
+                else
+                {
+                    StartNavigationHold(context);
+                }
             }
             else
             {
