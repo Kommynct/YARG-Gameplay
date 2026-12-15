@@ -33,6 +33,7 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '24'
+      - run: sudo apt-get update && sudo apt-get install -y ffmpeg
       - run: dotnet build Tests/RemoteLibrary/Compatibility.csproj
       - run: dotnet run --project Tests/RemoteLibrary/RemoteLibrary.Tests.csproj
       - name: Gameplay regressions
@@ -44,4 +45,5 @@ jobs:
             dotnet run --configuration Release --project "$project"
           done
       - run: node --check Assets/StreamingAssets/ChartPlugins/Autochart/worker.cjs
+      - run: node --test Tests/RemoteLibrary/test-autochart-options.cjs Tests/RemoteLibrary/test-autochart-cache.cjs
       - run: python3 Tests/RemoteLibrary/test-ci-auth.py
