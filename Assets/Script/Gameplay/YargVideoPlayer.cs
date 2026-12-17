@@ -408,7 +408,7 @@ public class YargVideoPlayer : MonoBehaviour
             _vlcPreparedFired = false;
             _vlcDisplayAspect = 0f;
             _vlcStopRequested = false;
-            int version = ++_prepareVersion;
+            int vlcVersion = ++_prepareVersion;
 #if UNITY_STANDALONE_LINUX || UNITY_EDITOR_LINUX
             // The packaged Linux VLC revision predates the parser API used by OpenAsync.
             // Background files are local. Open retains upstream per-media decoder options.
@@ -424,7 +424,7 @@ public class YargVideoPlayer : MonoBehaviour
 #else
             _ = _vlcPlayer.OpenAsync(_url, VLC_MEDIA_OPTIONS);
 #endif
-            StartCoroutine(WatchVlcPreparation(version));
+            StartCoroutine(WatchVlcPreparation(vlcVersion));
             return;
         }
 #endif
