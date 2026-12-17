@@ -132,7 +132,7 @@ namespace YARG.Gameplay
                 return;
             }
 
-            if (!isReplay && !IsPractice && SettingsManager.Settings.SkipIntroSilence.Value && _mixer is BassSong bassSong)
+            if (ReplayInfo == null && !IsPractice && SettingsManager.Settings.SkipIntroSilence.Value && _mixer is BassSong bassSong)
             {
                 _introAudioOnset = IntroAudioCache.GetValue(Song,
                     _ => new IntroAudioAnalysis(bassSong.FindIntroAudio())).Onset;
