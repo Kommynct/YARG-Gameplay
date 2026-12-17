@@ -178,11 +178,11 @@ namespace YARG.Gameplay
                 return;
             }
 
-            if (!isReplay && !IsPractice && SettingsManager.Settings.SkipIntroSilence.Value && _mixer is BassSong bassSong)
+            if (ReplayInfo == null && !IsPractice && SettingsManager.Settings.SkipIntroSilence.Value && _mixer is BassSong bassSong)
             {
                 var analysis = AudioSilenceCache.GetValue(Song, _ => new AudioSilenceAnalysis());
                 (_introAudioOnset, _trailingAudioStart) =
-                    analysis.Get(bassSong, GetAudioSilenceStamp(Song), censorAudio);
+                    analysis.Get(bassSong, GetAudioSilenceStamp(Song), _censorshipEnabled);
             }
 
             _backgroundStem = SongStem.Song;

@@ -166,8 +166,9 @@ namespace YARG.Settings.Customization
             try
             {
                 var path = GuitarThemeFiles.LocalFile(folder.Folder, GuitarThemeFiles.Manifest);
-                PresetsTab.IgnorePathUpdate(path);
-                File.WriteAllText(path, manifest.ToString());
+                var contents = manifest.ToString();
+                PresetsTab.IgnorePathUpdate(path, contents);
+                File.WriteAllText(path, contents);
                 RefreshFolders();
             }
             catch (Exception error) when (GuitarThemeFiles.IsDataError(error))
