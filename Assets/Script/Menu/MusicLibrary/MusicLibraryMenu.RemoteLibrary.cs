@@ -725,7 +725,7 @@ namespace YARG.Menu.MusicLibrary
             var dialog = manager.ShowList(SafeDialogText("Chart difficulties · " + song.Name.Original));
             dialog.ClearButtons();
             var available = LocalChartGeneration.Available(song);
-            var models = _remote.Plugins.Discover().Where(plugin => plugin.SupportsImportedChartSync)
+            var models = _remote.Plugins.Discover().Where(plugin => !_remote.Plugins.IsDisabled(plugin) && plugin.SupportsImportedChartSync)
                 .SelectMany(plugin => SongManagerTab.ImportModels(plugin).Where(model =>
                     model.Instruments.Contains("five-fret-guitar")).Select(model => (Plugin: plugin, Model: model))).ToArray();
             var selected = models.FirstOrDefault(pair => pair.Plugin.Id == options.PluginId && pair.Model.Id == options.ModelId);
@@ -784,6 +784,7 @@ namespace YARG.Menu.MusicLibrary
         private void ConfirmLocalGeneration(YARG.Core.Song.SongEntry song, GenerationOptions options, PluginManifest plugin, ChartModel model)
         {
             options.ValidateFor(model);
+            if (_remote.Plugins.IsDisabled(plugin)) throw new InvalidOperationException("Plugin is disabled. Enable it in Manage charting plugins.");
             bool trust = !_remote.Plugins.IsTrusted(plugin);
             bool license = plugin.CanInstallModelOnDemand && !_remote.Plugins.HasModelConsent(plugin, model);
             var message = "Fretformer generates the selected difficulties from your local audio using the original tempo map. " +
@@ -792,7 +793,7 @@ namespace YARG.Menu.MusicLibrary
             if (license) message += "\n\nModel license: " + model.License + ". " + model.Requirements;
             ShowImportActions("Generate chart difficulties?", message, ("Generate", () =>
             {
-                if (trust) _remote.Plugins.SetTrust(plugin, true);
+                if (trust) _remote.Plugins.TrustForGeneration(plugin);
                 if (license) _remote.Plugins.AcceptModelLicense(plugin, model);
                 if (trust || license) _remote.Save();
                 RunLocalChartGeneration(song, options).Forget();
@@ -878,7 +879,7 @@ namespace YARG.Menu.MusicLibrary
             var manager = DialogManager.Instance;
             var dialog = manager.ShowList(SafeDialogText((retry ? "Retry " : regenerate == null ? "Import " : "Regenerate chart for ") + track.Title));
             dialog.ClearButtons();
-            var models = _remote.Plugins.Discover().SelectMany(plugin =>
+            var models = _remote.Plugins.Discover().Where(plugin => !_remote.Plugins.IsDisabled(plugin)).SelectMany(plugin =>
                 SongManagerTab.ImportModels(plugin).Select(model => (Plugin: plugin, Model: model))).ToArray();
             var selected = models.FirstOrDefault(pair => pair.Plugin.Id == options.PluginId && pair.Model.Id == options.ModelId);
 
@@ -964,6 +965,7 @@ namespace YARG.Menu.MusicLibrary
             var model = plugin.Models.FirstOrDefault(entry => entry.Id == options.ModelId)
                 ?? throw new InvalidOperationException("The selected model is unavailable. Choose a model in Charting settings.");
             options.ValidateFor(model);
+            if (_remote.Plugins.IsDisabled(plugin)) throw new InvalidOperationException("Plugin is disabled. Enable it in Manage charting plugins.");
             bool needsTrust = !_remote.Plugins.IsTrusted(plugin);
             bool needsLicense = plugin.CanInstallModelOnDemand && !_remote.Plugins.HasModelConsent(plugin, model);
             bool needsDownload = !regenerateChart && job?.UpdateOptions == null &&
@@ -971,7 +973,7 @@ namespace YARG.Menu.MusicLibrary
 
             void Start()
             {
-                if (needsTrust) _remote.Plugins.SetTrust(plugin, true);
+                if (needsTrust) _remote.Plugins.TrustForGeneration(plugin);
                 if (needsLicense) _remote.Plugins.AcceptModelLicense(plugin, model);
                 if (needsDownload) settings.DownloadPermissionConfirmed = true;
                 if (needsTrust || needsLicense || needsDownload) _remote.Save();
