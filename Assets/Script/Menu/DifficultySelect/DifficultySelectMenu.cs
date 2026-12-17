@@ -916,7 +916,7 @@ namespace YARG.Menu.DifficultySelect
                 FiltersMenu.RefreshActiveFilterPredicate();
                 var refreshed = SongContainer.UnfilteredSongs.FirstOrDefault(song =>
                     song.SubType == original.SubType && string.Equals(song.ActualLocation, original.ActualLocation, StringComparison.Ordinal));
-                if (refreshed == null || !HasPlayableDifficulty(refreshed, Instrument.FiveFretGuitar, difficulty) ||
+                if (refreshed == null || !refreshed[Instrument.FiveFretGuitar][difficulty] ||
                     !LocalChartGeneration.IsGenerated(refreshed, Instrument.FiveFretGuitar, difficulty))
                     throw new InvalidOperationException("The saved chart could not be verified by the song scanner.");
 
