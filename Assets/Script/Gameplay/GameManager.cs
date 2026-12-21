@@ -1026,6 +1026,12 @@ namespace YARG.Gameplay
 
         public void TogglePause()
         {
+            // A video seek or rewind can hold the runner without a user pause.
+            if (_resumeInProgress || (Paused && !_pauseMenu.IsOpen && !IsReplay && !IsHudEditing))
+            {
+                return;
+            }
+
             if (IsHudEditing && !DialogManager.Instance.IsDialogShowing)
             {
                 SetEditHUD(on: false);
