@@ -472,6 +472,11 @@ namespace YARG.Gameplay
             BackgroundManager.SetSpeed(speed);
         }
 
+        internal bool CanTransferPause => Paused && _pauseMenu.IsRootPause &&
+            !IsHudEditing && !DialogManager.Instance.IsDialogShowing && !_resumeInProgress;
+
+        internal void HidePauseMenu() => _pauseMenu.PopAllMenus();
+
         public void Pause(bool showMenu = true)
         {
             _songRunner.Pause();
