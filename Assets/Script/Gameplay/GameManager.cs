@@ -850,6 +850,13 @@ namespace YARG.Gameplay
             {
                 // Pause
                 case MenuAction.Start:
+                    // A video seek or rewind can pause the runner without opening a menu.
+                    // Only resume a user pause, which has a matching pause record.
+                    if (context.IsRepeat || _resumeInProgress || (Paused && !_pauseMenu.IsOpen && !IsReplay))
+                    {
+                        return;
+                    }
+
                     if (_draggableHud.EditMode)
                     {
                         SetEditHUD(false);
@@ -857,7 +864,7 @@ namespace YARG.Gameplay
 
                     if ((!IsPractice || PracticeManager.HasSelectedSection) && !DialogManager.Instance.IsDialogShowing && !PlayerHasFailed)
                     {
-                        SetPaused(!_songRunner.Paused);
+                        SetPaused(!_pauseMenu.IsOpen);
                     }
                     break;
             }
