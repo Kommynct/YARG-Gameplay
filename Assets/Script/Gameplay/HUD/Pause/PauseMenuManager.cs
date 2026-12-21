@@ -48,6 +48,8 @@ namespace YARG.Gameplay.HUD
         private RawImage _albumCover;
 
         public bool IsOpen => _openMenus.Count > 0;
+        internal bool IsRootPause => _openMenus.Count == 1 &&
+            _openMenus.Peek() is Menu.QuickPlayPause or Menu.SetlistPause;
 
         protected override void GameplayAwake()
         {

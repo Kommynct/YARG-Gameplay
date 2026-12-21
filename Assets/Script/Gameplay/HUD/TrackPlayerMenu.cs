@@ -127,7 +127,7 @@ namespace YARG.Gameplay.HUD
             SlideTo(targetY: _openY, duration: OPEN_SECONDS, ease: Ease.OutCubic);
             openCount++;
 
-            if (SettingsManager.Settings.PauseOnMenuOpen.Value)
+            if (SettingsManager.Settings.PauseOnMenuOpen.Value && !_gameManager.Paused)
             {
                 _gameManager.Pause(showMenu: false);
             }
