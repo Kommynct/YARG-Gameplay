@@ -17,6 +17,7 @@ using YARG.Gameplay.Visuals;
 using YARG.Helpers;
 using YARG.Localization;
 using YARG.Menu.Persistent;
+using YARG.Menu.Navigation;
 using YARG.Playback;
 using YARG.Player;
 using YARG.Settings;
@@ -67,11 +68,37 @@ namespace YARG.Gameplay.Player
             TrackView.RefreshPlayerMenu();
         }
 
-        private void OnStartTapped() => GameManager.TogglePause();
-
-        protected void UpdateStartHold()
+        // Navigator snapshots the current scheme before this callback. A Start press
+        // that opens pause cannot also activate Resume, and a press in the pause
+        // menu belongs to that menu even if it resumes the song synchronously.
+        private void OnNavigationEvent(NavigationContext context)
         {
-            if (IsStartBlocked)
+            if (context.Action != MenuAction.Start || context.Player != Player ||
+                context.IsRepeat || IsStartBlocked || GameManager.Rewinding)
+            {
+                return;
+            }
+
+            GameManager.Pause();
+            if (CanOpenPlayerMenu)
+            {
+                _startHold.StartHolding();
+            }
+        }
+
+        protected override void OnMenuInput(YargPlayer _, ref GameInput input)
+        {
+            if (input.Action == (int) MenuAction.Start && !input.Button)
+            {
+                _startHold.Cancel();
+            }
+        }
+
+        // GameplayUpdate is suspended while the pause menu is open.
+        private void LateUpdate()
+        {
+            if (!_startHold.IsPressed) return;
+            if (!GameManager.CanTransferPause || !Application.isFocused)
             {
                 _startHold.Cancel();
                 return;
@@ -80,49 +107,20 @@ namespace YARG.Gameplay.Player
             _startHold.Tick();
         }
 
-        protected override void OnMenuInput(YargPlayer _, ref GameInput input)
-        {
-            if (input.Action != (int) MenuAction.Start)
-            {
-                return;
-            }
-
-            if (IsStartBlocked)
-            {
-                _startHold.Cancel();
-                return;
-            }
-
-            if (!CanOpenPlayerMenu)
-            {
-                if (input.Button)
-                {
-                    GameManager.TogglePause();
-                }
-
-                return;
-            }
-
-            if (input.Button)
-            {
-                _startHold.StartHolding();
-            }
-            else
-            {
-                _startHold.Tick();
-                _startHold.StopHolding();
-            }
-        }
-
         private void OnStartHeld()
         {
-            if (CanOpenPlayerMenu)
+            if (!IsActive || !CanOpenPlayerMenu) return;
+
+            if (!SettingsManager.Settings.PauseOnMenuOpen.Value)
             {
-                OpenPlayerMenu();
-                return;
+                GameManager.Resume(0);
             }
 
-            GameManager.TogglePause();
+            OpenPlayerMenu();
+            if (IsPlayerMenuOpen)
+            {
+                GameManager.HidePauseMenu();
+            }
         }
 
         private bool CanDropOut => GameManager.ActivePlayerCount > 1 &&
@@ -308,10 +306,19 @@ namespace YARG.Gameplay.Player
             if (!player.IsReplay)
             {
                 TrackView.CreatePlayerMenu(player, GameManager);
+                Navigator.Instance.NavigationEvent += OnNavigationEvent;
             }
 
-            _startHold.OnClick += OnStartTapped;
             _startHold.OnHoldComplete += OnStartHeld;
+        }
+
+        protected override void GameplayDestroy()
+        {
+            if (Navigator.Instance != null)
+            {
+                Navigator.Instance.NavigationEvent -= OnNavigationEvent;
+            }
+            base.GameplayDestroy();
         }
 
         protected override void ResetVisuals()
@@ -1510,7 +1517,6 @@ namespace YARG.Gameplay.Player
         public override void GameplayUpdate()
         {
             base.GameplayUpdate();
-            UpdateStartHold();
 
             if (LastHighScore != null && !_newHighScoreShown && Score > LastHighScore)
             {
