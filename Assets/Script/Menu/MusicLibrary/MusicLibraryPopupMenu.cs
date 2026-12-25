@@ -49,55 +49,11 @@ namespace YARG.Menu.MusicLibrary
         private int _preferredSelectionIndex;
         private List<(string Key, string Body, UnityAction Action)> _pendingMainMenuItems;
 
-        private CanvasGroup _sectionPreviewCanvas;
-        public bool IsSectionPreview { get; private set; }
-        protected override bool UsesNavigation => !IsSectionPreview;
-
-        public void ShowSectionPreview(bool show)
-        {
-            if (!show)
-            {
-                if (IsSectionPreview)
-                {
-                    Close();
-                }
-                return;
-            }
-
-            if (IsOpen || _musicLibrary.Shortcuts.Count == 0)
-            {
-                return;
-            }
-
-            IsSectionPreview = true;
-            _sectionPreviewCanvas ??= GetComponent<CanvasGroup>() ?? gameObject.AddComponent<CanvasGroup>();
-            _sectionPreviewCanvas.blocksRaycasts = false;
-            _sectionPreviewCanvas.interactable = false;
-            NavGroup.CanBeCurrent = false;
-            gameObject.SetActive(true);
-        }
-
-        public void UpdateSectionPreview()
-        {
-            if (!IsSectionPreview || NavGroup.Count == 0)
-            {
-                return;
-            }
-
-            int index = Math.Min(_musicLibrary.CurrentShortcutIndex, NavGroup.Count - 1);
-            if (NavGroup.SelectedIndex != index)
-            {
-                NavGroup.SelectAt(index);
-                CenterSelectedItem();
-            }
-        }
-
         protected override string ItemKeyRoot => "Menu.MusicLibrary.Popup.Item";
         protected override string HeaderKeyRoot => "Menu.MusicLibrary.Popup.Header";
 
         public void OpenAddToPlaylist(Playlist playlist)
         {
-            ShowSectionPreview(false);
             _playlistToAdd = playlist;
             gameObject.SetActive(true);
             _openedDirectly = true;
@@ -117,7 +73,6 @@ namespace YARG.Menu.MusicLibrary
 
         private void OpenDirectly(State state)
         {
-            ShowSectionPreview(false);
             gameObject.SetActive(true);
             _openedDirectly = true;
             _menuState = state;
@@ -126,21 +81,12 @@ namespace YARG.Menu.MusicLibrary
 
         protected override void OnOpened()
         {
-            _menuState = IsSectionPreview ? State.GoToSection : State.Main;
+            _menuState = State.Main;
             UpdateForState();
         }
 
         protected override void OnClosed()
         {
-            if (IsSectionPreview)
-            {
-                IsSectionPreview = false;
-                NavGroup.CanBeCurrent = true;
-                _sectionPreviewCanvas.blocksRaycasts = true;
-                _sectionPreviewCanvas.interactable = true;
-                return;
-            }
-
             _musicLibrary.RefreshNavigationSchemeAfterPopup();
             _playlistToAdd = null;
             _openedDirectly = false;
