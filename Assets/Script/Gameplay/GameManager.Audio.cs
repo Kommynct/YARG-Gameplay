@@ -1,14 +1,10 @@
 using System.Collections.Generic;
 using System.Linq;
-using System.Runtime.CompilerServices;
-using YARG.Audio.BASS;
-using YARG.Core.Song;
 using DG.Tweening;
 using DG.Tweening.Core;
 using DG.Tweening.Plugins.Options;
 using UnityEngine;
 using YARG.Core.Audio;
-using YARG.Gameplay.Player;
 using YARG.Settings;
 
 namespace YARG.Gameplay
@@ -93,30 +89,6 @@ namespace YARG.Gameplay
             }
         }
 
-        private sealed class IntroAudioAnalysis
-        {
-            public readonly double Onset;
-
-            public IntroAudioAnalysis(double onset)
-            {
-                Onset = onset;
-            }
-        }
-
-        private static readonly ConditionalWeakTable<SongEntry, IntroAudioAnalysis> IntroAudioCache = new();
-        private double _introAudioOnset = double.NaN;
-        private enum IntroVisualState
-        {
-            PrimeHighways,
-            StartEntrance,
-            WaitForEntrance,
-            Ready
-        }
-
-        private IntroVisualState _introVisualState;
-        private int _visiblePlayerNameIntros;
-        internal bool HasSkippedIntro { get; private set; }
-
         private readonly Dictionary<SongStem, StemState>        _stemStates = new();
         private          SongStem                               _backgroundStem;
         private          TweenerCore<double, double, NoOptions> _volumeTween;
@@ -132,12 +104,6 @@ namespace YARG.Gameplay
                 return;
             }
 
-            if (ReplayInfo == null && !IsPractice && SettingsManager.Settings.SkipIntroSilence.Value && _mixer is BassSong bassSong)
-            {
-                _introAudioOnset = IntroAudioCache.GetValue(Song,
-                    _ => new IntroAudioAnalysis(bassSong.FindIntroAudio())).Onset;
-            }
-
             _backgroundStem = SongStem.Song;
             foreach (var channel in _mixer.Channels)
             {
@@ -145,100 +111,6 @@ namespace YARG.Gameplay
             }
 
             _backgroundStem = _stemStates.Count > 1 ? SongStem.Song : _stemStates.First().Key;
-        }
-
-        private void SkipSilentIntro()
-        {
-            if (double.IsNaN(_introAudioOnset) || _players.Count == 0)
-            {
-                return;
-            }
-
-            var settings = SettingsManager.Settings;
-            double speed = _songRunner.SongSpeed;
-            double audioLeadIn = settings.IntroAudioLeadIn.Value * speed;
-            double noteLeadIn = System.Math.Max(1, settings.IntroNoteLeadIn.Value) * speed;
-            double visualCalibration = _songRunner.VideoCalibration * speed;
-            double latestChartStart = (Chart.GetCodaEvent()?.Time ?? double.PositiveInfinity) -
-                noteLeadIn - System.Math.Max(0, visualCalibration);
-            foreach (var player in _players)
-            {
-                if (!player.IsActive)
-                {
-                    continue;
-                }
-
-                var window = player.BaseParameters.HitWindow;
-                double playerStart = IntroSilence.GetLatestChartStart(player.FirstPlayableNoteTime,
-                    noteLeadIn, visualCalibration, player.InputCalibration, -window.GetFrontEnd(window.MaxWindow));
-                latestChartStart = System.Math.Min(latestChartStart, playerStart);
-            }
-
-            double startPosition = IntroSilence.GetStartPosition(_introAudioOnset, audioLeadIn,
-                latestChartStart, _songRunner.SongOffset, _songRunner.AudioCalibration * speed);
-            if (startPosition > 0)
-            {
-                _songRunner.SetInitialAudioPosition(startPosition);
-                HasSkippedIntro = true;
-            }
-        }
-
-        internal void PlayerNameIntroVisibilityChanged(bool visible)
-        {
-            _visiblePlayerNameIntros += visible ? 1 : -1;
-        }
-
-        private bool ShouldWaitForIntroVisuals()
-        {
-            if (!HasSkippedIntro || Started)
-            {
-                return false;
-            }
-
-            switch (_introVisualState)
-            {
-                case IntroVisualState.PrimeHighways:
-                    foreach (var player in _players)
-                    {
-                        player.PrepareVisuals(VisualTime);
-                    }
-
-                    _introVisualState = IntroVisualState.StartEntrance;
-                    return true;
-
-                case IntroVisualState.StartEntrance:
-                    foreach (var player in _players)
-                    {
-                        if (player is TrackPlayer track)
-                        {
-                            track.StartIntroEntrance();
-                        }
-                    }
-
-                    _introVisualState = IntroVisualState.WaitForEntrance;
-                    return true;
-
-                case IntroVisualState.WaitForEntrance:
-                    if (_visiblePlayerNameIntros > 0)
-                    {
-                        return true;
-                    }
-
-                    foreach (var player in _players)
-                    {
-                        if (player is TrackPlayer track && !track.IsIntroEntranceComplete)
-                        {
-                            return true;
-                        }
-                    }
-
-                    // Let Unity render the settled pose before advancing the clock.
-                    _introVisualState = IntroVisualState.Ready;
-                    return true;
-
-                default:
-                    return false;
-            }
         }
 
         public void ChangeStarPowerStatus(bool active)

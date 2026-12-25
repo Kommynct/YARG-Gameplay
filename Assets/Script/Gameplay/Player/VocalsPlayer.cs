@@ -478,8 +478,6 @@ namespace YARG.Gameplay.Player
             _hud.ShowNotification(TextNotificationType.StarPowerReady);
         }
 
-        public override void ShowWouldHaveFailed() => _hud.ShowNotification(TextNotificationType.WouldHaveFailed);
-
         private void ShowTextNotifications(bool isLastPhrase)
         {
             if (SettingsManager.Settings.DisableTextNotifications.Value)

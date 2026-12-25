@@ -325,8 +325,6 @@ namespace YARG.Gameplay.HUD
             _textNotifications.ShowStarPowerReady();
         }
 
-        public void ShowWouldHaveFailed() => _textNotifications.ShowNotification(TextNotificationType.WouldHaveFailed);
-
         public void ShowStrongFinish() => _textNotifications.ShowStrongFinish();
 
         public void ShowPlayerName(YargPlayer player) => _playerNameDisplay.ShowPlayer(player);

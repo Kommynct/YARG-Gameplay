@@ -603,7 +603,6 @@
             "AddToShow": "Add To Show",
             "AddedToShow": "Added To Show",
             "StartShow": "Start The Show",
-            "SectionNavigation": "Section Navigation",
             "MoreOptionsAndGoToSection": "<align=left>More Options<br><size=80%>(Hold) Go to Section...</size></align>",
             "MoreOptions": "More Options",
             "PlayAShow": {
@@ -1593,10 +1592,7 @@
             "NoteStreak": "{0:N0}-NOTE STREAK",
             "PhraseStreak": "{0:N0}-PHRASE STREAK",
             "StarPowerReady": "STAR POWER READY",
-            "StrongFinish": "STRONG FINISH",
-            "SkipOutro": "Press Green to skip to results",
-            "ConfirmSkipOutro": "Press Green again to confirm",
-            "WouldHaveFailed": "You would have failed!"
+            "StrongFinish": "STRONG FINISH"
         },
         "Solo": {
             "Performance": {
@@ -2508,18 +2504,6 @@
                 "Name": "Require All Difficulties",
                 "Description": "Require show songs to have at least Easy, Medium, Hard, and Expert difficulties"
             },
-            "SkipIntroSilence": {
-                "Name": "Skip Silent Intros",
-                "Description": "Skip leading silence detected in the song audio."
-            },
-            "IntroAudioLeadIn": {
-                "Name": "Audio Lead-In (Seconds)",
-                "Description": "Time to leave before the first audible sound when skipping silence."
-            },
-            "IntroNoteLeadIn": {
-                "Name": "Playable Note Lead-In (Seconds)",
-                "Description": "Minimum time from the end of the opening animations to the first playable note when skipping silence. The audio lead-in can require starting earlier."
-            },
             "PracticeRestartDelay": {
                 "Name": "Practice Restart Delay",
                 "Description": "The amount of time (in seconds) to delay the beginning of a section in Practice Mode."
@@ -2925,26 +2909,6 @@
             "AllowRemoteContent": {
                 "Name": "Allow Remote Content",
                 "Description": "Allows YARG to download and use content from remote sources. (Does not affect OpenSource and Genrelizer)"
-            },
-            "MenuRepeatDelay": {
-                "Name": "Menu Repeat Delay (ms)",
-                "Description": "Time before a held direction first repeats."
-            },
-            "MenuRepeatInterval": {
-                "Name": "Menu Repeat Interval (ms)",
-                "Description": "Time between repeated directions before acceleration."
-            },
-            "MenuRepeatAccelerationEnabled": {
-                "Name": "Accelerate Menu Repeat",
-                "Description": "Speed up directional repeat while holding a direction."
-            },
-            "MenuRepeatAcceleration": {
-                "Name": "Menu Repeat Acceleration (%)",
-                "Description": "Percentage by which each repeat shortens the interval when acceleration is enabled."
-            },
-            "MenuRepeatMinimumInterval": {
-                "Name": "Minimum Menu Repeat Interval (ms)",
-                "Description": "Shortest interval acceleration can reach, capped at the starting repeat interval."
             },
             "WrapAroundNavigation": {
                 "Name": "Wrap-Around Navigation",

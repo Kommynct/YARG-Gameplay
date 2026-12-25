@@ -368,10 +368,6 @@ namespace YARG.Settings
             public SliderSetting InputPollingFrequency { get; } = new(250f, 60f, 1000f,
                 (value) => InputSystem.pollingFrequency = value
             );
-            public ToggleSetting SkipIntroSilence { get; } = new(true);
-            public SliderSetting IntroAudioLeadIn { get; } = new(1f, 0f, 5f);
-            public SliderSetting IntroNoteLeadIn { get; } = new(2f, 0f, 8f);
-
             public ToggleSetting VoiceActivatedVocalStarPower { get; } = new(true);
             public ToggleSetting EnablePracticeSP { get; } = new(false);
             public SliderSetting PracticeRestartDelay { get; } = new(2f, 0.5f, 5f);
@@ -394,12 +390,6 @@ namespace YARG.Settings
             public ToggleSetting PauseOnFocusLoss { get; } = new(true);
             public ToggleSetting PauseOnMenuOpen { get; } = new(true);
             public ToggleSetting MuteOnFocusLoss { get; } = new(false);
-
-            public SliderSetting MenuRepeatDelay { get; } = new(500, 50, 1500, wholeNumbers: true);
-            public SliderSetting MenuRepeatInterval { get; } = new(35, 15, 500, wholeNumbers: true);
-            public ToggleSetting MenuRepeatAccelerationEnabled { get; } = new(false);
-            public SliderSetting MenuRepeatAcceleration { get; } = new(10, 1, 50, wholeNumbers: true);
-            public SliderSetting MenuRepeatMinimumInterval { get; } = new(15, 10, 500, wholeNumbers: true);
 
             public ToggleSetting WrapAroundNavigation { get; } = new(true);
 

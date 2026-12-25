@@ -537,11 +537,6 @@ namespace YARG.Playback
                 "Seek time: {2:0.000000}, resulting song time: {3:0.000000}", time, songStartDelay, seekTime, SongTime);
         }
 
-        internal void SetInitialAudioPosition(double position)
-        {
-            InitializeSongTime(position + SongOffset, 0);
-        }
-
         public void SetSongTime(double time, double delayTime = SONG_START_DELAY)
         {
             SongSpeed = _requestedSongSpeed;

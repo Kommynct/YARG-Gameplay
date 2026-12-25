@@ -49,30 +49,22 @@ namespace YARG.Menu.Common
         /// </summary>
         protected virtual bool? AllowsMusicPlayer => false;
 
-        protected virtual bool UsesNavigation => true;
-
         protected virtual void OnEnable()
         {
-            if (UsesNavigation)
+            _ = Navigator.Instance.PushScheme(new NavigationScheme(new()
             {
-                _ = Navigator.Instance.PushScheme(new NavigationScheme(new()
-                {
-                    NavigationScheme.Entry.NavigateUp,
-                    NavigationScheme.Entry.NavigateDown,
-                    NavigationScheme.Entry.NavigateSelect,
-                    new NavigationScheme.Entry(MenuAction.Red, "Menu.Common.Back", Back)
-                }, AllowsMusicPlayer));
-            }
+                NavigationScheme.Entry.NavigateUp,
+                NavigationScheme.Entry.NavigateDown,
+                NavigationScheme.Entry.NavigateSelect,
+                new NavigationScheme.Entry(MenuAction.Red, "Menu.Common.Back", Back)
+            }, AllowsMusicPlayer));
 
             OnOpened();
         }
 
         protected virtual void OnDisable()
         {
-            if (UsesNavigation)
-            {
-                Navigator.Instance?.PopScheme();
-            }
+            Navigator.Instance?.PopScheme();
             OnClosed();
         }
 
