@@ -326,14 +326,9 @@ namespace YARG.Menu.MusicLibrary
             return list;
         }
 
-        private void SetShowNavigationScheme(bool reset = false)
+        private void SetShowNavigationScheme()
         {
-            if (reset)
-            {
-                Navigator.Instance.PopScheme();
-            }
-
-            _ = Navigator.Instance.PushScheme(new NavigationScheme(new()
+            SetLibraryNavigationScheme(new NavigationScheme(new()
             {
                 new NavigationScheme.Entry(MenuAction.Up, "Menu.Common.Up",
                     ctx =>
@@ -420,13 +415,7 @@ namespace YARG.Menu.MusicLibrary
 
         private void LeaveShowMode()
         {
-            // Pop the navigation scheme
-            Navigator.Instance.PopScheme();
-            // We have to reset the navigation scheme so the help bar has the correct yellow button text
-            // in the case that we are leaving show mode with a playlist that has entries
-            SetNavigationScheme(true);
-
-            // Back to library
+            // Back to library; Refresh replaces the owned show scheme in place.
             MenuState = MenuState.Library;
             // Show mode can be entered from a saved playlist. Do not carry that playlist's
             // filtering context back into the main library.

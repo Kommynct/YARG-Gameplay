@@ -1,5 +1,6 @@
 using System;
 using System.IO;
+using System.Collections.Generic;
 using YARG.Menu.Navigation;
 
 var modifier = new NavigationModifierState<string>();
@@ -40,11 +41,55 @@ Check(routed.ConsumeCancelled(("guitar", 4), false), "first controller release")
 Check(routed.ConsumeCancelled(("bass", 4), true), "second controller still suppressed");
 Check(routed.ConsumeCancelled(("bass", 4), false), "second controller release");
 
+var selectTransition = new SelectTransitionGuard();
+Check(!selectTransition.Consume(true, 1), "normal Select press is immediate");
+selectTransition.Begin(1);
+Check(selectTransition.Consume(true, 1), "duplicate Select press cannot enter destination scheme");
+Check(selectTransition.Consume(false, 1.01), "transition release is consumed");
+Check(selectTransition.Consume(true, 1.02), "rapid re-press cannot open More Options after currently playing");
+Check(selectTransition.Consume(false, 1.03), "duplicate release extends quiet interval");
+Check(!selectTransition.Consume(true, 1.16), "fresh Select opens More Options after input settles");
+Check(!selectTransition.Consume(false, 1.17), "normal release is unaffected");
+selectTransition.Begin(2);
+Check(selectTransition.Consume(false, 4), "release after long hold is consumed");
+Check(selectTransition.Consume(true, 4.01), "late-release chatter cannot open More Options");
+Check(!selectTransition.Consume(true, 5), "lost release cannot permanently block Select");
+selectTransition.Begin(6);
+selectTransition.Reset();
+Check(!selectTransition.Consume(true, 6.01), "unchanged scheme does not debounce Select");
+
+// The stack operation used by Navigator must preserve overlay order and ownership.
+var stack = new Stack<object>();
+var mainScheme = new object();
+var libraryScheme = new object();
+var replacementLibrary = new object();
+var popupScheme = new object();
+var dialogScheme = new object();
+stack.Push(mainScheme);
+stack.Push(libraryScheme);
+stack.Push(popupScheme);
+stack.Push(dialogScheme);
+Check(NavigationSchemeStack.TryReplace(stack, libraryScheme, replacementLibrary), "refresh library under overlays");
+Check(stack.Count == 4 && ReferenceEquals(stack.Peek(), dialogScheme), "refresh preserves foreground dialog");
+Check(NavigationSchemeStack.TryReplace(stack, popupScheme, null), "remove popup below dialog");
+Check(stack.Count == 3 && ReferenceEquals(stack.Peek(), dialogScheme), "popup close preserves dialog");
+Check(!NavigationSchemeStack.TryReplace(stack, popupScheme, null), "duplicate popup close is harmless");
+Check(!NavigationSchemeStack.TryReplace(stack, null, null), "noninteractive preview owns no scheme");
+Check(stack.Count == 3, "stale or preview close does not pop library");
+Check(NavigationSchemeStack.TryReplace(stack, dialogScheme, null), "close dialog");
+Check(stack.Count == 2 && ReferenceEquals(stack.Peek(), replacementLibrary), "library Select exposed again");
+var showScheme = new object();
+Check(NavigationSchemeStack.TryReplace(stack, replacementLibrary, showScheme), "show replaces library");
+Check(stack.Count == 2 && ReferenceEquals(stack.Peek(), showScheme), "no duplicate library schemes");
+Check(NavigationSchemeStack.TryReplace(stack, showScheme, null), "exit library");
+Check(stack.Count == 1 && ReferenceEquals(stack.Peek(), mainScheme), "main Select restored");
+
 // These are source wiring guards, not Unity runtime tests.
 string Read(string file) => File.ReadAllText(Path.Combine(AppContext.BaseDirectory, file));
 var library = Read("MusicLibraryMenu.cs");
 var playlist = Read("MusicLibraryMenu.Playlist.cs");
 var popup = Read("MusicLibraryPopupMenu.cs");
+var popupBase = Read("PopupMenu.cs");
 var navigator = Read("Navigator.cs");
 var helpBar = Read("HelpBar.cs");
 Check(!library.Contains("MenuAction.Orange, \"Menu.MusicLibrary.MoreOptions\"") &&
@@ -56,7 +101,19 @@ Check(library.Contains("scheme.ReleaseModifierTapped = ToggleSectionNavigation")
 Check(library.Contains("if (_remoteSource)\n                CurrentSelection?.SecondaryTextClick();") &&
       library.Contains("_popupMenu.ShowSectionPreview(false);"), "remote actions and preview transition");
 Check(popup.Contains("protected override bool UsesNavigation => !IsSectionPreview"), "preview remains noninteractive");
+Check(popupBase.Contains("Navigator.Instance.TryReplaceScheme(scheme, null)") &&
+      !popupBase.Contains("Navigator.Instance?.PopScheme()"), "popup removes only its own scheme");
+Check(library.Contains("TryReplaceScheme(previous, scheme)") &&
+      library.Contains("TryReplaceScheme(scheme, null)") &&
+      !library.Contains("Navigator.Instance.PopScheme()") &&
+      !playlist.Contains("Navigator.Instance.PopScheme()"), "library refresh and exit preserve ownership");
+Check(navigator.Contains("if (isCurrent?.Invoke() == false) return;") &&
+      popupBase.Contains("ReferenceEquals(_ownedNavigationScheme, scheme)") &&
+      library.Contains("ReferenceEquals(_libraryNavigationScheme, scheme)"), "closed or replaced owners cannot push deferred schemes");
 Check(navigator.Contains("ReferenceEquals(current, scheme)") && navigator.Contains("ConsumeCancelled(modifierKey, input.Button)"), "scheme lifetime guard");
+Check(navigator.Contains("select && _selectTransition.Consume(input.Button, input.Time)") &&
+      navigator.Contains("_selectTransition.Begin(input.Time)") &&
+      navigator.Contains("if (ReferenceEquals(previous, current))\n                        _selectTransition.Reset();"), "Select transition guard only survives a scheme change");
 Check(helpBar.Contains("entry.Action == scheme.ReleaseModifier && !_modifierVisible"), "unavailable modifier hint hidden");
 if (library.Contains("ExecuteDesktopShortcut"))
 {

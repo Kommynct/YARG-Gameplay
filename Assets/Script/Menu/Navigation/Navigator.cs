@@ -126,6 +126,7 @@ namespace YARG.Menu.Navigation
         private readonly List<NavigationHold> _holdInputs = new();
         private readonly List<NavigationContext> _interceptedPresses = new();
         private readonly NavigationModifierState<(YargPlayer, MenuAction)> _modifier = new();
+        private SelectTransitionGuard _selectTransition;
 
         private void ClearModifiers()
         {
@@ -302,6 +303,10 @@ namespace YARG.Menu.Navigation
 
         private void ProcessInput(YargPlayer player, ref GameInput input)
         {
+            bool select = input.Action == (int) MenuAction.Select;
+            if (select && _selectTransition.Consume(input.Button, input.Time))
+                return;
+
             var modifierKey = (player, (MenuAction)input.Action);
             if (ShouldBlockInputs())
             {
@@ -345,7 +350,21 @@ namespace YARG.Menu.Navigation
 
             if (input.Button)
             {
-                StartNavigationHold(context);
+                if (select)
+                {
+                    _schemeStack.TryPeek(out var previous);
+                    _selectTransition.Begin(input.Time);
+                    StartNavigationHold(context);
+
+                    // Only a Select that changes the foreground scheme consumes the input burst.
+                    _schemeStack.TryPeek(out var current);
+                    if (ReferenceEquals(previous, current))
+                        _selectTransition.Reset();
+                }
+                else
+                {
+                    StartNavigationHold(context);
+                }
             }
             else
             {
@@ -586,7 +605,7 @@ namespace YARG.Menu.Navigation
             }
         }
 
-        public async UniTaskVoid PushScheme(NavigationScheme scheme)
+        public async UniTaskVoid PushScheme(NavigationScheme scheme, Func<bool> isCurrent = null)
         {
             // If there is a dialog open, wait for it to close before pushing the new scheme
             if (DialogManager.Instance.IsDialogShowing)
@@ -594,9 +613,29 @@ namespace YARG.Menu.Navigation
                 await DialogManager.Instance.WaitUntilCurrentClosed();
             }
 
+            // An owner may have closed or replaced its scheme while the dialog was open.
+            if (isCurrent?.Invoke() == false) return;
             ClearModifiers();
+            if (isCurrent?.Invoke() == false) return;
             _schemeStack.Push(scheme);
             UpdateHelpBar().Forget();
+        }
+
+        // Replace or remove exactly the owner's scheme, preserving any overlays above it.
+        public bool TryReplaceScheme(NavigationScheme previous, NavigationScheme replacement)
+        {
+            if (previous == null || !_schemeStack.Contains(previous)) return false;
+            if (ReferenceEquals(previous, replacement)) return true;
+
+            if (_schemeStack.TryPeek(out var top) && ReferenceEquals(top, previous))
+                ClearModifiers();
+
+            if (!NavigationSchemeStack.TryReplace(_schemeStack, previous, replacement))
+                return false;
+
+            previous.PopCallback?.Invoke();
+            UpdateHelpBar().Forget();
+            return true;
         }
 
         /// <summary>
