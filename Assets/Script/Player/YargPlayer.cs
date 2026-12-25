@@ -130,8 +130,7 @@ namespace YARG.Player
             Profile.EnginePreset = EnginePreset.Id;
             ThemePreset = CustomContentManager.ThemePresets.GetPresetById(Profile.ThemePreset)
                 ?? ThemePreset.Default;
-            // A disconnected folder theme may return without requiring profile repair.
-            if (Profile.ThemePreset == Guid.Empty) Profile.ThemePreset = ThemePreset.Id;
+            Profile.ThemePreset = ThemePreset.Id;
             ColorProfile = CustomContentManager.ColorProfiles.GetPresetById(Profile.ColorProfile)
                 ?? ColorProfile.Default;
             Profile.ColorProfile = ColorProfile.Id;

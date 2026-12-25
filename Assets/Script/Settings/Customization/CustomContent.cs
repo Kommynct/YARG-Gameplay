@@ -59,7 +59,7 @@ namespace YARG.Settings.Customization
         /// <returns>
         /// A list containing all of the base presets in order as shown in the dropdown.
         /// </returns>
-        public List<BasePreset> AddOptionsToDropdown(TMP_Dropdown dropdown, Predicate<BasePreset> include = null)
+        public List<BasePreset> AddOptionsToDropdown(TMP_Dropdown dropdown)
         {
             var list = new List<BasePreset>();
 
@@ -68,7 +68,6 @@ namespace YARG.Settings.Customization
             // Add defaults
             foreach (var preset in DefaultBasePresets)
             {
-                if (include != null && !include(preset)) continue;
                 dropdown.options.Add(new($"<color=#1CCFFF>{preset.Name}</color>"));
                 list.Add(preset);
             }
@@ -76,7 +75,6 @@ namespace YARG.Settings.Customization
             // Add customs
             foreach (var preset in CustomBasePresets)
             {
-                if (include != null && !include(preset)) continue;
                 dropdown.options.Add(new(preset.Name));
                 list.Add(preset);
             }

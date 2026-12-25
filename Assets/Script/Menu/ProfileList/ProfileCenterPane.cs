@@ -18,8 +18,6 @@ using YARG.Menu.ProfileInfo;
 using YARG.Player;
 using YARG.Scores;
 using YARG.Settings.Customization;
-using YARG.Themes;
-using GuitarComponent = YARG.Player.ProfileCustomization.GuitarComponent;
 
 namespace YARG.Menu.ProfileList
 {
@@ -165,10 +163,8 @@ namespace YARG.Menu.ProfileList
             _enginePresetsByIndex =
                 CustomContentManager.EnginePresets.AddOptionsToDropdown(_engineDropdown)
                     .Select(i => i.Id).ToList();
-            CustomContentManager.ThemePresets.RefreshFolders();
             _themesByIndex =
-                CustomContentManager.ThemePresets.AddOptionsToDropdown(_themeDropdown, preset =>
-                    preset is not ThemePreset { EffectsOnly: true })
+                CustomContentManager.ThemePresets.AddOptionsToDropdown(_themeDropdown)
                     .Select(i => i.Id).ToList();
             _colorProfilesByIndex =
                 CustomContentManager.ColorProfiles.AddOptionsToDropdown(_colorProfileDropdown)
@@ -210,23 +206,6 @@ namespace YARG.Menu.ProfileList
 
         private void RemoveUnusedDropdownOptions(YargProfile profile)
         {
-            if (profile.GameMode != GameMode.FiveFretGuitar)
-            {
-                foreach (var preset in CustomContentManager.ThemePresets.DefaultPresets
-                    .Concat(CustomContentManager.ThemePresets.CustomPresets))
-                {
-                    if (preset.SupportedStyles.Count == 1 && preset.SupportedStyles[0] == VisualStyle.FiveFretGuitar)
-                    {
-                        int index = _themesByIndex.IndexOf(preset.Id);
-                        if (index >= 0)
-                        {
-                            _themesByIndex.RemoveAt(index);
-                            _themeDropdown.options.RemoveAt(index);
-                        }
-                    }
-                }
-            }
-
             for (int i = _enginePresetsByIndex.Count - 1; i >= 0; i--)
             {
                 if (!ProfileSettingsCatalog.IsEngineAllowed(profile.GameMode, _enginePresetsByIndex[i]))
@@ -274,8 +253,7 @@ namespace YARG.Menu.ProfileList
             _engineDropdown.SetValueWithoutNotify(
                 _enginePresetsByIndex.IndexOf(profile.EnginePreset));
             _themeDropdown.SetValueWithoutNotify(
-                _themesByIndex.IndexOf(DisplayedThemeId(profile)));
-            _themeDropdown.RefreshShownValue();
+                _themesByIndex.IndexOf(profile.ThemePreset));
             _colorProfileDropdown.SetValueWithoutNotify(
                 _colorProfilesByIndex.IndexOf(profile.ColorProfile));
             _cameraPresetDropdown.SetValueWithoutNotify(
@@ -578,29 +556,12 @@ namespace YARG.Menu.ProfileList
             Profile.StarPowerActivationType = _starPowerActivationTypesByIndex[_starPowerActivationTypeDropdown.value];
         }
 
-        private static Instrument GuitarInstrument(YargProfile profile) =>
-            ProfileCustomization.HasGuitarThemes(profile.PreferredInstrument) ? profile.PreferredInstrument :
-            ProfileCustomization.HasGuitarThemes(profile.CurrentInstrument) ? profile.CurrentInstrument : Instrument.FiveFretGuitar;
-
-        private static Guid DisplayedThemeId(YargProfile profile) => profile.GameMode == GameMode.FiveFretGuitar
-            ? ProfileCustomization.GetGuitarTheme(profile, GuitarInstrument(profile), GuitarComponent.Theme).Id
-            : profile.ThemePreset;
-
         public void ChangeTheme()
         {
-            int index = _themeDropdown.value;
-            if (index < 0 || index >= _themesByIndex.Count) return;
+            var themeGuid = _themesByIndex[_themeDropdown.value];
 
-            var themeGuid = _themesByIndex[index];
-            if (themeGuid == DisplayedThemeId(Profile)) return;
-            if (Profile.GameMode == GameMode.FiveFretGuitar)
-            {
-                // Selecting a complete preset replaces profile-level component picks from older builds.
-                Profile.GuitarThemeSelections = null;
-                Profile.ThemePreset = themeGuid;
-                PlayerContainer.NotifyProfileChanged(Profile);
-                return;
-            }
+            // Skip if there are no changes
+            if (themeGuid == Profile.ThemePreset) return;
 
             Profile.ThemePreset = themeGuid;
 

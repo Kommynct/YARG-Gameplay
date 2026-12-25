@@ -1,5 +1,3 @@
-﻿using YARG.Settings.Customization;
-using YARG.Input;
 ﻿using System;
 using System.Collections.Generic;
 using System.IO;
@@ -226,10 +224,6 @@ namespace YARG.Gameplay
                 BackgroundManager.SetTime(GetVideoPlaybackTime(), waitForSeek: false);
             });
 
-            // The players' engine presets provide their early hit windows.
-            CreatePlayers();
-            SkipSilentIntro();
-
             _metronomeScheduler = new MetronomeScheduler(_mixer);
             _metronomeScheduler.Schedule(_songRunner, Chart.SyncTrack, SongLength);
 
@@ -238,6 +232,8 @@ namespace YARG.Gameplay
                 FirstNoteTime, LastNoteTime, SongLength);
             CrowdEventHandler?.SetClapScheduler(_crowdClapScheduler);
 
+            // Spawn players
+            CreatePlayers();
             YargLogger.LogFormatDebug("Calculating star cutoffs for {0} players", _players.Count);
             EngineManager.StarScoreThresholds = EngineManager.GetStarScoreCutoffs(_players.ConvertAll(p => p.EngineContainer));
             YargLogger.LogFormatDebug("Star score thresholds: {0}", string.Join(", ", EngineManager.StarScoreThresholds));
@@ -308,9 +304,6 @@ namespace YARG.Gameplay
             // Log constant values
             YargLogger.LogFormatDebug("Audio calibration: {0}, video calibration: {1}, song offset: {2}",
                 _songRunner.AudioCalibration, _songRunner.VideoCalibration, _songRunner.SongOffset);
-
-            UpdatePerformanceEndTime();
-            InputManager.MenuInput += OnOutroMenuInput;
 
             // Loaded, enable updates
             enabled = true;
@@ -465,7 +458,6 @@ namespace YARG.Gameplay
                 int index = -1;
                 int highwayIndex = -1;
                 int vocalIndex = -1;
-                CustomContentManager.ThemePresets.RefreshFolders();
                 foreach (var player in YargPlayers)
                 {
                     player.IsScoreValid = true;

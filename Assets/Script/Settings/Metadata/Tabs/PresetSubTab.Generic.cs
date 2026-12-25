@@ -202,7 +202,7 @@ namespace YARG.Settings.Metadata
             groups.Add(new FieldGroup("General", collapsedByDefault: true, new[]
             {
                 new FieldSubGroup(null, openByDefault: true,
-                    "Metal", "MetalStarPower", "Miss", "TapStripEmission", "RingFlameColor"),
+                    "Metal", "MetalStarPower", "Miss", "TapStripEmission"),
             }));
 
             return groups.ToArray();
@@ -1823,10 +1823,10 @@ namespace YARG.Settings.Metadata
         }
 
         protected BaseSettingVisual CreateField(Transform container, NavigationGroup navGroup, string presetName, string name,
-            ISettingType settingType, bool hasDescription, string displayName = null)
+            ISettingType settingType, bool hasDescription)
         {
             var visual = SpawnSettingVisual(settingType, container);
-            visual.AssignPresetSetting($"{presetName}.{name}", hasDescription, settingType, displayName);
+            visual.AssignPresetSetting($"{presetName}.{name}", hasDescription, settingType);
             visual.AssignIndex(_fieldIndex);
             navGroup.AddNavigatable(visual.gameObject);
             AddRowLabelHighlight(visual.GetComponent<NavigatableBehaviour>(), visual.SettingLabel);

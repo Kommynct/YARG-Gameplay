@@ -2,7 +2,6 @@
 using System.Collections.Generic;
 using UnityEngine;
 using YARG.Core.Chart;
-using YARG.Helpers.Extensions;
 using YARG.Themes;
 using static YARG.Core.Game.ColorProfile;
 
@@ -24,8 +23,6 @@ namespace YARG.Gameplay.Visuals
     {
         private const float WIDTH_NUMERATOR   = 2f;
         private const float WIDTH_DENOMINATOR = 5f;
-
-        internal bool HasRingFlames { get; private set; }
 
         public bool DontFlipColorsLeftyFlip;
         public bool UseKickFrets;
@@ -59,7 +56,7 @@ namespace YARG.Gameplay.Visuals
          */
         #nullable enable
         public void Initialize(Dictionary<int, int> highwayOrdering, int laneCount, GameObject? kickFretPrefab,
-            IFretColorProvider fretColorProvider, ThemePreset themePreset, VisualStyle style, bool dualHalfFrets = false, ThemePreset? effects = null)
+            IFretColorProvider fretColorProvider, ThemePreset themePreset, VisualStyle style, bool dualHalfFrets = false)
         {
             var derivedDictionary = new Dictionary<int, HighwayOrderingInfo>();
 
@@ -68,30 +65,22 @@ namespace YARG.Gameplay.Visuals
                 derivedDictionary.Add(noteType, new(position, noteType));
             }
 
-            Initialize(derivedDictionary, laneCount, kickFretPrefab, fretColorProvider, themePreset, style, dualHalfFrets, effects);
+            Initialize(derivedDictionary, laneCount, kickFretPrefab, fretColorProvider, themePreset, style, dualHalfFrets);
+        }
+
+        public void Initialize(Dictionary<int, HighwayOrderingInfo> highwayOrdering, int laneCount,
+            GameObject? kickFretPrefab, IFretColorProvider fretColorProvider, ThemePreset themePreset, VisualStyle style)
+        {
+            Initialize(highwayOrdering, laneCount, kickFretPrefab, fretColorProvider, themePreset, style, false);
         }
 
         // Overload with dual-half fret support (for 6-fret guitar)
         public void Initialize(Dictionary<int, HighwayOrderingInfo> highwayOrdering, int laneCount,
             GameObject? kickFretPrefab, IFretColorProvider fretColorProvider, ThemePreset themePreset, VisualStyle style,
-            bool dualHalfFrets = false, ThemePreset? effects = null)
+            bool dualHalfFrets)
         {
-            var fretPrefab = ThemeManager.Instance.CreateFretPrefabFromTheme(themePreset, style, effects: effects);
-            HasRingFlames = fretPrefab.GetComponent<Fret>().FolderHitEffect.IsRingFlame;
+            var fretPrefab = ThemeManager.Instance.CreateFretPrefabFromTheme(themePreset, style);
 
-            foreach (var (fret, _, _) in _colorBindings)
-            {
-                fret.gameObject.SetActive(false);
-                Destroy(fret.gameObject);
-            }
-            foreach (var kick in _kickFrets)
-            {
-                kick.gameObject.SetActive(false);
-                Destroy(kick.gameObject);
-            }
-            _usedFretIndexes.Clear();
-            _activeFrets.Clear();
-            _pulsingFrets.Clear();
             _frets.Clear();
             _colorBindings.Clear();
             foreach (var (noteType, highwayOrderingInfo) in highwayOrdering)
@@ -171,9 +160,6 @@ namespace YARG.Gameplay.Visuals
                     );
                 }
 
-                if (HasRingFlames && fretColorProvider is FiveFretGuitarColors guitarColors)
-                    fretComp.RingFlameColor = guitarColors.RingFlameColor.ToUnityColor();
-
                 _frets[noteType] = fretComp;
 
                 // Circular reuses the guitar fret's hit particles for drum hits (no themed
@@ -232,9 +218,6 @@ namespace YARG.Gameplay.Visuals
         {
             foreach (var (fret, primaryColorIndex, secondaryColorIndex) in _colorBindings)
             {
-                if (HasRingFlames && fretColorProvider is FiveFretGuitarColors guitarColors)
-                    fret.RingFlameColor = guitarColors.RingFlameColor.ToUnityColor();
-
                 int colorIndex = colorIndexRemap != null ? colorIndexRemap(primaryColorIndex) : primaryColorIndex;
                 var top = fretColorProvider.GetFretColor(colorIndex);
                 var inner = fretColorProvider.GetFretInnerColor(colorIndex);
@@ -287,14 +270,6 @@ namespace YARG.Gameplay.Visuals
         public void SetSustained(int index, bool sustained)
         {
             _frets[index].SetSustained(sustained);
-        }
-
-        public void PlayThemeActivation()
-        {
-            foreach (var (fret, _, _) in _colorBindings)
-            {
-                fret.PlayThemeActivation();
-            }
         }
 
         public void PlayHitAnimation(int index)

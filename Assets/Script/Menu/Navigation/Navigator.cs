@@ -114,7 +114,8 @@ namespace YARG.Menu.Navigation
         private readonly List<RepeatContext> _repeatInputs = new();
         private readonly List<NavigationHold> _holdInputs = new();
         private readonly List<NavigationContext> _interceptedPresses = new();
-        private readonly NavigationModifierState<YargPlayer> _modifier = new();
+        private readonly NavigationModifierState<(YargPlayer, MenuAction)> _modifier = new();
+        private SelectTransitionGuard _selectTransition;
 
         private void ClearModifiers()
         {
@@ -132,7 +133,7 @@ namespace YARG.Menu.Navigation
         public bool UseModifier(YargPlayer player, MenuAction action)
         {
             return _schemeStack.TryPeek(out var scheme) && scheme.ReleaseModifier == action &&
-                _modifier.Use(player);
+                scheme.IsReleaseModifierAvailable && _modifier.Use((player, action));
         }
 
         public void StopVerticalRepeats() => StopVerticalRepeats(player: null, matchPlayer: false);
@@ -152,10 +153,17 @@ namespace YARG.Menu.Navigation
 
         private void ProcessModifier(NavigationScheme scheme, NavigationContext context, bool pressed)
         {
+            var key = (context.Player, context.Action);
             if (pressed)
             {
+                if (!scheme.IsReleaseModifierAvailable)
+                {
+                    _modifier.Suppress(key);
+                    return;
+                }
+
                 bool wasHeld = _modifier.AnyHeld;
-                if (_modifier.Press(context.Player))
+                if (_modifier.Press(key))
                 {
                     StopVerticalRepeats(context.Player);
                     if (!wasHeld)
@@ -166,7 +174,7 @@ namespace YARG.Menu.Navigation
                 return;
             }
 
-            if (_modifier.Release(context.Player, out bool used))
+            if (_modifier.Release(key, out bool used))
             {
                 StopVerticalRepeats(context.Player);
                 if (!_modifier.AnyHeld)
@@ -174,9 +182,13 @@ namespace YARG.Menu.Navigation
                     scheme.ReleaseModifierHeldChanged?.Invoke(false);
                 }
 
-                if (!used)
+                if (!used && _schemeStack.TryPeek(out var current) && ReferenceEquals(current, scheme) &&
+                    scheme.IsReleaseModifierAvailable)
                 {
-                    scheme.InvokeHoldOffFuncs(context);
+                    if (scheme.ReleaseModifierTapped != null)
+                        scheme.ReleaseModifierTapped();
+                    else
+                        scheme.InvokeHoldOffFuncs(context);
                 }
             }
         }
@@ -347,6 +359,10 @@ namespace YARG.Menu.Navigation
         {
             UpdateOtherTextFieldValidator();
             UpdateDesktopKeyboard();
+            if (_modifier.AnyHeld && _schemeStack.TryPeek(out var modifierScheme) &&
+                !modifierScheme.IsReleaseModifierAvailable)
+                ClearModifiers();
+
             if (ShouldBlockInputs())
             {
                 ClearTrackedInputs();
@@ -627,7 +643,7 @@ namespace YARG.Menu.Navigation
                 }
                 else if (DialogManager.Instance is { IsDialogShowing: true })
                 {
-                    DialogManager.Instance.ClearDialog();
+                    DialogManager.Instance.BackCurrentDialog();
                 }
                 else
                 {
@@ -809,11 +825,20 @@ namespace YARG.Menu.Navigation
 
         private void ProcessInput(YargPlayer player, ref GameInput input)
         {
+            bool select = input.Action == (int) MenuAction.Select;
+            if (select && _selectTransition.Consume(input.Button, input.Time))
+                return;
+
+            var modifierKey = (player, (MenuAction)input.Action);
             if (ShouldBlockInputs())
             {
                 ClearModifiers();
+                _modifier.ConsumeCancelled(modifierKey, input.Button);
                 return;
             }
+
+            if (_modifier.ConsumeCancelled(modifierKey, input.Button))
+                return;
 
             if (input.Button)
                 SetDesktopKeyboardMode(false);
@@ -837,13 +862,34 @@ namespace YARG.Menu.Navigation
 
             if (_schemeStack.TryPeek(out var scheme) && scheme.ReleaseModifier == action)
             {
+                if (!scheme.IsReleaseModifierAvailable && _modifier.AnyHeld)
+                {
+                    ClearModifiers();
+                    if (_modifier.ConsumeCancelled(modifierKey, input.Button))
+                        return;
+                }
+
                 ProcessModifier(scheme, context, input.Button);
                 return;
             }
 
             if (input.Button)
             {
-                StartNavigationHold(context);
+                if (select)
+                {
+                    _schemeStack.TryPeek(out var previous);
+                    _selectTransition.Begin(input.Time);
+                    StartNavigationHold(context);
+
+                    // Only a Select that changes the foreground scheme consumes the input burst.
+                    _schemeStack.TryPeek(out var current);
+                    if (ReferenceEquals(previous, current))
+                        _selectTransition.Reset();
+                }
+                else
+                {
+                    StartNavigationHold(context);
+                }
             }
             else
             {
@@ -1084,7 +1130,7 @@ namespace YARG.Menu.Navigation
             }
         }
 
-        public async UniTaskVoid PushScheme(NavigationScheme scheme)
+        public async UniTaskVoid PushScheme(NavigationScheme scheme, Func<bool> isCurrent = null)
         {
             // If there is a dialog open, wait for it to close before pushing the new scheme
             if (DialogManager.Instance.IsDialogShowing)
@@ -1092,9 +1138,29 @@ namespace YARG.Menu.Navigation
                 await DialogManager.Instance.WaitUntilCurrentClosed();
             }
 
+            // An owner may have closed or replaced its scheme while the dialog was open.
+            if (isCurrent?.Invoke() == false) return;
             ClearModifiers();
+            if (isCurrent?.Invoke() == false) return;
             _schemeStack.Push(scheme);
             UpdateHelpBar().Forget();
+        }
+
+        // Replace or remove exactly the owner's scheme, preserving any overlays above it.
+        public bool TryReplaceScheme(NavigationScheme previous, NavigationScheme replacement)
+        {
+            if (previous == null || !_schemeStack.Contains(previous)) return false;
+            if (ReferenceEquals(previous, replacement)) return true;
+
+            if (_schemeStack.TryPeek(out var top) && ReferenceEquals(top, previous))
+                ClearModifiers();
+
+            if (!NavigationSchemeStack.TryReplace(_schemeStack, previous, replacement))
+                return false;
+
+            previous.PopCallback?.Invoke();
+            UpdateHelpBar().Forget();
+            return true;
         }
 
         /// <summary>

@@ -55,8 +55,6 @@ namespace YARG.Gameplay.Player
         /// </remarks>
         public double InputCalibration => -Player.Profile.InputCalibrationSeconds;
 
-        internal virtual double FirstPlayableNoteTime => Chart.GetFirstNoteStartTime();
-
         public abstract BaseEngine BaseEngine { get; }
 
         public BaseStats BaseStats => BaseEngine.BaseStats;
@@ -203,17 +201,13 @@ namespace YARG.Gameplay.Player
                 return;
             }
 
-            if (!GameManager.Rewinding && !GameManager.PerformanceComplete)
+            if (!GameManager.Rewinding)
             {
-                UpdateInputs(GameManager.EngineInputTime);
+                UpdateInputs(GameManager.InputTime);
             }
 
             UpdateVisuals(GameManager.VisualTime);
         }
-
-        public abstract void ShowWouldHaveFailed();
-
-        internal void PrepareVisuals(double visualTime) => UpdateVisuals(visualTime);
 
         protected abstract void UpdateVisuals(double visualTime);
         protected abstract void ResetVisuals();
@@ -360,11 +354,6 @@ namespace YARG.Gameplay.Player
 
         protected void OnGameInput(ref GameInput input)
         {
-            if (GameManager.PerformanceComplete)
-            {
-                return;
-            }
-
             // Ignore completely if the song hasn't started yet or player failed
             if (!GameManager.Started || PlayerHasFailed || !IsActive)
             {
@@ -400,13 +389,9 @@ namespace YARG.Gameplay.Player
                 return;
             }
 
-            double adjustedTime = GameManager.GetInputTime(input.Time);
-            if (adjustedTime > GameManager.PerformanceEndTime)
-            {
-                return;
-            }
-
             LastInputs[input.Action] = input;
+
+            double adjustedTime = GameManager.GetInputTime(input.Time);
             // Apply input offset
             adjustedTime += InputCalibration;
             input = new(adjustedTime, input.Action, input.Integer);

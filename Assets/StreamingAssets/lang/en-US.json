@@ -1593,10 +1593,7 @@
             "NoteStreak": "{0:N0}-NOTE STREAK",
             "PhraseStreak": "{0:N0}-PHRASE STREAK",
             "StarPowerReady": "STAR POWER READY",
-            "StrongFinish": "STRONG FINISH",
-            "SkipOutro": "Press Green to skip to results",
-            "ConfirmSkipOutro": "Press Green again to confirm",
-            "WouldHaveFailed": "You would have failed!"
+            "StrongFinish": "STRONG FINISH"
         },
         "Solo": {
             "Performance": {
@@ -2508,18 +2505,6 @@
             "RequireAllDifficulties": {
                 "Name": "Require All Difficulties",
                 "Description": "Require show songs to have at least Easy, Medium, Hard, and Expert difficulties"
-            },
-            "SkipIntroSilence": {
-                "Name": "Skip Silent Intros",
-                "Description": "Skip leading silence detected in the song audio."
-            },
-            "IntroAudioLeadIn": {
-                "Name": "Audio Lead-In (Seconds)",
-                "Description": "Time to leave before the first audible sound when skipping silence."
-            },
-            "IntroNoteLeadIn": {
-                "Name": "Playable Note Lead-In (Seconds)",
-                "Description": "Minimum time from the end of the opening animations to the first playable note when skipping silence. The audio lead-in can require starting earlier."
             },
             "PracticeRestartDelay": {
                 "Name": "Practice Restart Delay",
@@ -3519,10 +3504,6 @@
                 },
                 "WhiteParticles": {
                     "Name": "White Particles"
-                },
-                "RingFlameColor": {
-                    "Name": "Ring Flames",
-                    "Description": "Sets the color of the Ring Flames hit effect on all five-fret guitar lanes."
                 },
                 "TapStripEmission": {
                     "Name": "Tap Strip Emission",

@@ -4,7 +4,6 @@ using UnityEngine;
 using YARG.Helpers.Authoring;
 using YARG.Helpers.Extensions;
 using YARG.Themes;
-using YARG.Settings;
 using Color = System.Drawing.Color;
 
 namespace YARG.Gameplay.Visuals
@@ -30,24 +29,6 @@ namespace YARG.Gameplay.Visuals
         [field: SerializeField]
         [field: HideInInspector]
         public ThemeFret ThemeBind { get; set; }
-
-        [SerializeField] internal MeshRenderer FolderFret;
-        [SerializeField] internal string[] FolderFretSlots;
-        [SerializeField] internal MeshRenderer FolderPressedFret;
-        [SerializeField] internal string[] FolderPressedSlots;
-        [SerializeField] internal float FolderPressDepth;
-        [SerializeField] internal GuitarFretEffect FolderHitEffect;
-        [SerializeField] internal GuitarFretEffect FolderActivationEffect;
-
-        private static readonly int FolderColor = Shader.PropertyToID("_Color");
-        private MaterialPropertyBlock _folderBlock;
-        private UnityEngine.Color _folderParticleColor;
-        internal UnityEngine.Color RingFlameColor { private get; set; }
-        private UnityEngine.Color _folderOpenColor;
-        private Vector3 _folderRestPosition;
-        private bool _folderPressed;
-        private UnityEngine.Color _folderTopColor;
-        private UnityEngine.Color _folderInnerColor;
 
         private readonly List<Material> _topMaterials   = new();
         private readonly List<Material> _innerMaterials = new();
@@ -104,8 +85,6 @@ namespace YARG.Gameplay.Visuals
             _originalUnityTopColor = top.ToUnityColor();
             _originalUnityInnerColor = inner.ToUnityColor();
             _originalEmissionColor = top.ToUnityColor() * 11.5f;
-            _folderTopColor = _originalUnityTopColor;
-            _folderInnerColor = _originalUnityInnerColor;
 
             // Set the top material color
             foreach (var material in ThemeBind.GetColoredMaterials())
@@ -127,25 +106,6 @@ namespace YARG.Gameplay.Visuals
             ThemeBind.OpenHitEffect.SetColor(openParticles.ToUnityColor());
             ThemeBind.SustainEffect.SetColor(particles.ToUnityColor());
             ThemeBind.PressedEffect.SetColor(particles.ToUnityColor());
-
-            if (FolderFret != null || FolderHitEffect.Override || FolderActivationEffect.Override)
-            {
-                _folderBlock ??= new MaterialPropertyBlock();
-                _folderParticleColor = particles.ToUnityColor();
-                _folderOpenColor = openParticles.ToUnityColor();
-                if (FolderFret != null)
-                {
-                    if (_folderPressed && FolderPressedFret == null)
-                        FolderFret.transform.localPosition = _folderRestPosition;
-                    _folderRestPosition = FolderFret.transform.localPosition;
-                    _folderPressed = false;
-                    FolderFret.gameObject.SetActive(true);
-                    if (FolderPressedFret != null) FolderPressedFret.gameObject.SetActive(false);
-                    ApplyFolderFretColors(_originalUnityTopColor, _originalUnityInnerColor);
-                }
-                FolderHitEffect.Initialize();
-                FolderActivationEffect.Initialize();
-            }
 
             // See if certain parameters exist
             _hasPressedParam = ThemeBind.Animator.HasParameter(_pressed);
@@ -195,11 +155,6 @@ namespace YARG.Gameplay.Visuals
         public void Update()
         {
             UpdateColor();
-            if (_folderBlock != null)
-            {
-                FolderHitEffect.Update(_folderBlock);
-                FolderActivationEffect.Update(_folderBlock);
-            }
         }
 
         public void SetPressed(bool pressed)
@@ -239,7 +194,6 @@ namespace YARG.Gameplay.Visuals
                 material.SetColor(_secondaryEmissionColor, UnityEngine.Color.white);
             }
 
-            ApplyFolderFretColors(UnityEngine.Color.white, UnityEngine.Color.white);
             foreach (var light in ThemeBind.HitEffect.EffectLights)
             {
                 light.IsBrightened = true;
@@ -296,23 +250,6 @@ namespace YARG.Gameplay.Visuals
 
         public void SetPressed(bool pressed, float value)
         {
-            if (FolderFret != null && _folderPressed != pressed)
-            {
-                _folderPressed = pressed;
-                if (FolderPressedFret != null)
-                {
-                    FolderFret.gameObject.SetActive(!pressed);
-                    FolderPressedFret.gameObject.SetActive(pressed);
-                }
-                else
-                {
-                    FolderFret.transform.localPosition = _folderRestPosition -
-                        Vector3.up * (pressed ? FolderPressDepth : 0f);
-                }
-                RecolorFolderFret(FolderFret, FolderFretSlots);
-                RecolorFolderFret(FolderPressedFret, FolderPressedSlots);
-            }
-
             foreach (var material in _innerMaterials)
             {
                 material.SetFloat(_fade, value);
@@ -323,7 +260,7 @@ namespace YARG.Gameplay.Visuals
                 ThemeBind.Animator.SetBool(_pressed, pressed);
             }
 
-            if (pressed && (!FolderHitEffect.Override || !ReducedEffects))
+            if (pressed)
             {
                 ThemeBind.PressedEffect.Play();
             }
@@ -453,44 +390,7 @@ namespace YARG.Gameplay.Visuals
 
         public void PlayHitParticles()
         {
-            if (FolderHitEffect.Override)
-            {
-                if (!ReducedEffects) FolderHitEffect.Play(FolderHitEffect.IsRingFlame ? RingFlameColor : _folderParticleColor, _folderBlock);
-                return;
-            }
             ThemeBind.HitEffect.Play();
-        }
-
-        private static bool ReducedEffects => SettingsManager.Settings.ReduceFlashingLights.Value;
-
-        public void PlayThemeActivation()
-        {
-            if (!ReducedEffects && FolderActivationEffect.Override)
-                FolderActivationEffect.Play(_folderParticleColor, _folderBlock);
-        }
-
-        private void ApplyFolderFretColors(UnityEngine.Color top, UnityEngine.Color inner)
-        {
-            if (FolderFret == null) return;
-            _folderTopColor = top;
-            _folderInnerColor = inner;
-            RecolorFolderFret(FolderFret, FolderFretSlots);
-            RecolorFolderFret(FolderPressedFret, FolderPressedSlots);
-        }
-
-        private void RecolorFolderFret(MeshRenderer renderer, string[] slots)
-        {
-            if (renderer == null) return;
-            for (int i = 0; i < slots.Length; i++)
-            {
-                if (slots[i] is not ("color" or "inner" or "shadow" or "metal")) continue;
-                UnityEngine.Color color = slots[i] == "inner" ? _folderInnerColor : _folderTopColor;
-                if (slots[i] == "shadow") color *= 0.38f;
-                _folderBlock.Clear();
-                _folderBlock.SetColor(FolderColor, color);
-                _folderBlock.SetColor(_emissionColor, _folderPressed ? color * 0.18f : UnityEngine.Color.black);
-                renderer.SetPropertyBlock(_folderBlock, i);
-            }
         }
 
         /// <summary>
@@ -506,11 +406,6 @@ namespace YARG.Gameplay.Visuals
 
         public void PlayFullWidthHitParticles()
         {
-            if (FolderHitEffect.Override)
-            {
-                if (!ReducedEffects) FolderHitEffect.Play(FolderHitEffect.IsRingFlame ? RingFlameColor : _folderOpenColor, _folderBlock, open: true);
-                return;
-            }
             ThemeBind.OpenHitEffect.Play();
         }
 
@@ -700,7 +595,6 @@ namespace YARG.Gameplay.Visuals
             }
             else
             {
-                ApplyFolderFretColors(_inactiveColor, _inactiveColor);
                 foreach (var material in _topMaterials)
                 {
                     material.color = _inactiveColor;
@@ -726,7 +620,6 @@ namespace YARG.Gameplay.Visuals
             }
             else
             {
-                ApplyFolderFretColors(_originalUnityTopColor, _originalUnityInnerColor);
                 foreach (var material in _topMaterials)
                 {
                     material.color = _originalUnityTopColor;
@@ -784,13 +677,6 @@ namespace YARG.Gameplay.Visuals
             _fadeAmount += Time.deltaTime / (_fadeDuration / rateAdjustment);
             var fadeIntensity = _pulseOrFade ? _fadeAmount : ((Mathf.Cos(Mathf.PI * _fadeAmount) / 2) * -1) + 1;
 
-            if (FolderFret != null)
-            {
-                float intensity = _fadeDirection ? fadeIntensity : (1f - fadeIntensity);
-                ApplyFolderFretColors(UnityEngine.Color.Lerp(_inactiveColor, _originalUnityTopColor, intensity),
-                    UnityEngine.Color.Lerp(_inactiveColor, _originalUnityInnerColor, intensity));
-            }
-
             if (_fadeDirection)
             {
                 // Fading in
@@ -822,10 +708,6 @@ namespace YARG.Gameplay.Visuals
             {
                 _colorChangeEnabled = false;
                 _fadeAmount = 0.0f;
-                if (_fadeDirection)
-                    ApplyFolderFretColors(_originalUnityTopColor, _originalUnityInnerColor);
-                else
-                    ApplyFolderFretColors(_inactiveColor, _inactiveColor);
 
                 if (_fadeDirection)
                 {

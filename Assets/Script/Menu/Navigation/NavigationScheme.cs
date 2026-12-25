@@ -131,6 +131,9 @@ namespace YARG.Menu.Navigation
 
         /// <summary>An immediately held modifier whose unused release invokes the release handler.</summary>
         public MenuAction? ReleaseModifier;
+        public Func<bool> ReleaseModifierAvailable;
+        public bool IsReleaseModifierAvailable => ReleaseModifierAvailable?.Invoke() ?? true;
+        public Action ReleaseModifierTapped;
         public Action<bool> ReleaseModifierHeldChanged;
 
         private readonly HashSet<MenuAction> _disabledActions = new();

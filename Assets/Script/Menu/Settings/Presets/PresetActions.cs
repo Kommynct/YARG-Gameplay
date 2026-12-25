@@ -1,12 +1,11 @@
 ﻿using System.IO;
+using Cysharp.Threading.Tasks;
 using UnityEngine;
 using YARG.Helpers;
 using YARG.Localization;
 using YARG.Menu.Data;
 using YARG.Menu.Persistent;
 using YARG.Settings.Metadata;
-using YARG.Settings.Customization;
-using YARG.Themes;
 
 namespace YARG.Menu.Settings
 {
@@ -21,20 +20,17 @@ namespace YARG.Menu.Settings
             // Disable the delete button for default (OOTB) presets — they
             // can't be deleted, so the button should look and act disabled.
             var preset = tab.SelectedPreset;
-            foreach (var button in GetComponentsInChildren<ColoredButton>())
+            if (preset is { DefaultPreset: true })
             {
-                for (int i = 0; i < button.OnClick.GetPersistentEventCount(); i++)
+                foreach (var button in GetComponentsInChildren<ColoredButton>())
                 {
-                    var action = button.OnClick.GetPersistentMethodName(i);
-                    if (action == nameof(DeletePreset) && preset is { DefaultPreset: true })
-                        button.DisableButton();
-                    if (action == nameof(ImportPreset) && tab.SelectedContent is ThemePresetContainer)
+                    for (int i = 0; i < button.OnClick.GetPersistentEventCount(); i++)
                     {
-                        button.Text.text = "Open Folder";
-                        button.Text.textWrappingMode = TMPro.TextWrappingModes.NoWrap;
-                        button.Text.fontSizeMax = button.Text.fontSize;
-                        button.Text.fontSizeMin = 14;
-                        button.Text.enableAutoSizing = true;
+                        if (button.OnClick.GetPersistentMethodName(i) == nameof(DeletePreset))
+                        {
+                            button.DisableButton();
+                            break;
+                        }
                     }
                 }
             }
@@ -59,8 +55,8 @@ namespace YARG.Menu.Settings
             var preset = _tab.SelectedPreset;
 
             var copy = preset.CopyWithNewName($"Copy of {preset.Name}");
-            var created = _tab.SelectedContent.CopyPreset(preset, copy);
-            if (created != null) _tab.SelectedPreset = created;
+            _tab.SelectedContent.CopyPreset(preset, copy);
+            _tab.SelectedPreset = copy;
 
             SettingsMenu.Instance.Refresh();
         }
@@ -94,12 +90,6 @@ namespace YARG.Menu.Settings
 
         public void ImportPreset()
         {
-            if (_tab.SelectedContent is ThemePresetContainer themes)
-            {
-                FileExplorerHelper.OpenFolder(themes.FullContentDirectory);
-                return;
-            }
-
             FileExplorerHelper.OpenChooseFile(null, "preset", path =>
             {
                 var preset = _tab.SelectedContent.ImportPreset(path);
@@ -115,11 +105,10 @@ namespace YARG.Menu.Settings
         {
             var preset = _tab.SelectedPreset;
 
-            bool guitarTheme = preset is ThemePreset;
-            if (preset.DefaultPreset && !guitarTheme) return;
+            if (preset.DefaultPreset) return;
 
             // Ask the user for an ending location
-            FileExplorerHelper.OpenSaveFile(null, preset.Name, guitarTheme ? "zip" : "preset", path => {
+            FileExplorerHelper.OpenSaveFile(null, preset.Name, "preset", path => {
                 // Delete the file if it already exists
                 if (File.Exists(path)) File.Delete(path);
 

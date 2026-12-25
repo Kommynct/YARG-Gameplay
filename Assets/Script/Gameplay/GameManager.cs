@@ -254,7 +254,6 @@ namespace YARG.Gameplay
             YargLogger.LogInfo("Exiting song");
 
             // Unsubscribe from other events
-            InputManager.MenuInput -= OnOutroMenuInput;
             SettingsManager.Settings.NoFail.OnChange -= OnNoFailModeChanged;
             EngineManager.OnSongFailed -= OnSongFailed;
             EngineManager.OnCodaStart -= StartCoda;
@@ -320,16 +319,10 @@ namespace YARG.Gameplay
                 return;
             }
 
-            if (ShouldWaitForIntroVisuals())
-            {
-                return;
-            }
-
             // Update handlers
             _songRunner.Update();
 
             ApplySongSpeed();
-            UpdatePerformanceEndTime();
             BeatEventHandler.Update(_songRunner.SongTime, _songRunner.VisualTime);
             CrowdEventHandler?.Update(_songRunner.SongTime);
 
@@ -342,22 +335,18 @@ namespace YARG.Gameplay
                 totalScore += player.BandBonusScore;
             }
 
-            if (!PerformanceComplete)
+            if (GlobalVariables.VerboseReplays)
             {
-                if (GlobalVariables.VerboseReplays)
-                {
-                    _frameTimes.Add(EngineInputTime);
-                }
-
-                BandScore = totalScore;
-                EngineManager.UpdateStars();
-                TryCompletePerformance();
+                _frameTimes.Add(_songRunner.InputTime);
             }
 
+            BandScore = totalScore;
+            EngineManager.UpdateStars();
+
             // End song if needed (required for the [end] event)
-            if (_skipOutroConfirmed || _songRunner.SongTime >= SongLength)
+            if (_songRunner.SongTime >= SongLength)
             {
-                if (EndSong(_skipOutroConfirmed))
+                if (EndSong())
                 {
                     return;
                 }
@@ -516,7 +505,7 @@ namespace YARG.Gameplay
         public async void Resume(double? rewindDuration = null)
         {
             // We don't rewind in practice mode or in replay, so we can skip all the BS
-            if (IsPractice || IsReplay || PerformanceComplete)
+            if (IsPractice || IsReplay)
             {
                 _pauseMenu.PopAllMenus();
                 _songRunner.Resume();
@@ -679,13 +668,8 @@ namespace YARG.Gameplay
         public double GetVideoPlaybackTime()
             => _songRunner.GetAudioPlaybackTime(_songRunner.VisualTime);
 
-        private bool EndSong(bool skipOutro = false)
+        private bool EndSong()
         {
-            if (_endingToResults)
-            {
-                return true;
-            }
-
             _crowdClapScheduler?.Dispose();
             // Dispose the crowd handler
             CrowdEventHandler?.Dispose();
@@ -696,9 +680,7 @@ namespace YARG.Gameplay
                 return false;
             }
 
-            if (!skipOutro && (_songRunner.SongTime < SongLength + SONG_END_DELAY ||
-                (!PerformanceComplete && double.IsFinite(PerformanceEndTime) &&
-                    _songRunner.InputTime < PerformanceEndTime)))
+            if (_songRunner.SongTime < SongLength + SONG_END_DELAY)
             {
                 return false;
             }
@@ -708,15 +690,13 @@ namespace YARG.Gameplay
                 Pause(false);
                 return true;
             }
-            _endingToResults = true;
 #nullable enable
             ReplayInfo? replayInfo = null;
 #nullable disable
             try
             {
                 _isReplaySaved = false;
-                replayInfo = SaveReplay(PerformanceComplete ? _frozenPerformanceTime : _songRunner.InputTime,
-                    ScoreContainer.ScoreReplayDirectory);
+                replayInfo = SaveReplay(_songRunner.InputTime, ScoreContainer.ScoreReplayDirectory);
             }
             catch (Exception e)
             {
@@ -1079,7 +1059,6 @@ namespace YARG.Gameplay
             InvalidateScores("Menu.Toast.NoFailScore");
 
             EngineManager.NoFailChanged(mode != NoFailMode.Off);
-            _failMeter.UpdateNoFailSubscription();
             _failMeter.SetActive(mode != NoFailMode.NoMeter);
         }
 
@@ -1202,7 +1181,6 @@ namespace YARG.Gameplay
 
         public void DifficultyChanged(BasePlayer player)
         {
-            UpdatePerformanceEndTime();
             EngineManager.StarScoreThresholds = EngineManager.GetStarScoreCutoffs(_players.ConvertAll(p => p.EngineContainer));
             EngineManager.ResetStars();
             if (_unisonDisplay.enabled)

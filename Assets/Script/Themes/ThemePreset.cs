@@ -11,8 +11,6 @@ namespace YARG.Themes
 {
     public partial class ThemePreset : BasePreset
     {
-        internal bool EffectsOnly { get; set; }
-
         public string AssetBundleThemePath;
 
         public List<VisualStyle> SupportedStyles = new();

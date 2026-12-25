@@ -226,8 +226,6 @@ namespace YARG.Audio.BASS
             _connection?.FadeTo(0, (int) (duration * SongMetadata.MILLISECOND_FACTOR));
         }
 
-        internal double FindIntroAudio() => _stemPipeline.FindIntroAudio();
-
         public double AlignmentDelay => _stemPipeline.AlignmentDelay;
 
         private double TotalStreamDelay => AlignmentDelay + _playbackDelay;

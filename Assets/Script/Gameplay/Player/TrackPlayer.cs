@@ -132,7 +132,7 @@ namespace YARG.Gameplay.Player
 
         private bool CanChangeDifficulty => !GameManager.IsReplay && !GameManager.IsPractice;
 
-        private bool CanOpenPlayerMenu => !GameManager.PerformanceComplete && GetPlayerMenuItems().HasUsable();
+        private bool CanOpenPlayerMenu => GetPlayerMenuItems().HasUsable();
 
         private bool IsStartBlocked => !IsActive || IsPlayerMenuOpen || !GameManager.CanPause;
 
@@ -209,9 +209,6 @@ namespace YARG.Gameplay.Player
 
         [SerializeField]
         protected CameraPositioner CameraPositioner;
-
-        internal bool IsIntroEntranceComplete => CameraPositioner.IsIntroEntranceComplete;
-        internal void StartIntroEntrance() => CameraPositioner.StartIntroEntrance();
         [SerializeField]
         protected HighwayCameraRendering HighwayCameraRendering;
         [SerializeField]
@@ -344,8 +341,6 @@ namespace YARG.Gameplay.Player
         public override BaseEngine BaseEngine => Engine;
 
         protected List<TNote> Notes { get; set; }
-
-        internal override double FirstPlayableNoteTime => Notes.Count > 0 ? Notes[0].Time : double.PositiveInfinity;
 
         protected int NoteIndex { get; private set; }
 
@@ -535,14 +530,8 @@ namespace YARG.Gameplay.Player
 
             var style = VisualStyleHelpers.GetVisualStyle(gameMode, instrument);
 
-            var theme = Player.ThemePreset;
-            ThemePreset sustain = null;
-            if (style == VisualStyle.FiveFretGuitar && ProfileCustomization.HasGuitarThemes(instrument))
-            {
-                theme = ProfileCustomization.GetGuitarTheme(Player.Profile, instrument, ProfileCustomization.GuitarComponent.Notes);
-                sustain = ProfileCustomization.GetGuitarTheme(Player.Profile, instrument, ProfileCustomization.GuitarComponent.Sustains);
-            }
-            var themePrefab = ThemeManager.Instance.CreateNotePrefabFromTheme(theme, style, NotePool.Prefab, sustain);
+            var themePrefab = ThemeManager.Instance.CreateNotePrefabFromTheme(
+                Player.ThemePreset, style, NotePool.Prefab);
             NotePool.SetPrefabAndReset(themePrefab);
         }
 
@@ -1490,8 +1479,6 @@ namespace YARG.Gameplay.Player
                 TrackMaterial.FailState = 1f;
             }
         }
-
-        public override void ShowWouldHaveFailed() => TrackView.ShowWouldHaveFailed();
 
         protected void OnPlayerFailed(int engineId)
         {

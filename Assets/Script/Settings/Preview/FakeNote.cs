@@ -32,11 +32,7 @@ namespace YARG.Settings.Preview
         [SerializeField]
         private List<NoteTypePair> _noteGroups;
 
-        private GuitarPreviewModels _guitarModels;
-
-        private SustainLine _activeSustain;
-        private Color _previewColor;
-        private bool _triggeredHit;
+        private readonly List<Material> _materials = new();
 
         public void EnableFromPool()
         {
@@ -46,13 +42,9 @@ namespace YARG.Settings.Preview
                 noteGroup.Group.SetActive(false);
             }
 
-            _guitarModels ??= GetComponent<GuitarPreviewModels>();
-            if (_guitarModels != null)
-            {
-                foreach (var noteGroup in _guitarModels.StarPowerGroups) noteGroup.Group.SetActive(false);
-            }
-            _currentNoteGroup = null;
-            _triggeredHit = false;
+            // Find the correct note group, with hierarchical fallback for
+            // cymbal variants (CymbalAccent/CymbalGhost → Cymbal → Normal)
+            _currentNoteGroup = FindNoteGroup(NoteRef.NoteType);
 
             if (!NoteRef.CenterNote)
             {
@@ -80,40 +72,49 @@ namespace YARG.Settings.Preview
                 transform.localPosition = Vector3.zero;
             }
 
-            _activeSustain = NoteRef.SustainLength > 0f && _guitarModels != null
-                ? (NoteRef.CenterNote ? _guitarModels.OpenSustain : _guitarModels.NormalSustain) : null;
-            gameObject.SetActive(true);
-            if (_activeSustain != null)
+            _currentNoteGroup.SetActive(true);
+            _currentNoteGroup.Initialize();
+
+            // Open HOPO notes have EmissionAddition: 1 in the prefab which
+            // washes the color to white. Reset it so the dedicated color shows.
+            if (NoteRef.NoteType == ThemeNoteType.OpenHOPO)
             {
-                _activeSustain.gameObject.SetActive(true);
-                _activeSustain.Initialize(NoteRef.SustainLength);
+                _currentNoteGroup.ResetEmissionAddition();
+            }
+
+            // Get all materials
+            _materials.Clear();
+            var meshRenderers = GetComponentsInChildren<MeshRenderer>(true);
+            foreach (var meshRenderer in meshRenderers)
+            {
+                foreach (var material in meshRenderer.materials)
+                {
+                    _materials.Add(material);
+                }
             }
 
             // Force update position and other properties
             OnSettingChanged();
             Update();
+
+            gameObject.SetActive(true);
         }
 
-        private NoteGroup FindNoteGroup(ThemeNoteType type, bool starPower)
+        private NoteGroup FindNoteGroup(ThemeNoteType type)
         {
-            if (starPower && _guitarModels != null)
+            // Try the exact type first
+            var pair = _noteGroups.Find(i => i.NoteType == type);
+            if (pair.Group != null) return pair.Group;
+
+            // Cymbal variants fall back to Cymbal before Normal
+            if (type is ThemeNoteType.CymbalAccent or ThemeNoteType.CymbalGhost)
             {
-                foreach (var pair in _guitarModels.StarPowerGroups)
-                {
-                    if (pair.NoteType == type) return pair.Group;
-                }
+                pair = _noteGroups.Find(i => i.NoteType == ThemeNoteType.Cymbal);
+                if (pair.Group != null) return pair.Group;
             }
 
-            NoteGroup normal = null;
-            NoteGroup cymbal = null;
-            foreach (var pair in _noteGroups)
-            {
-                if (pair.NoteType == type) return pair.Group;
-                if (pair.NoteType == ThemeNoteType.Cymbal) cymbal = pair.Group;
-                if (pair.NoteType == ThemeNoteType.Normal) normal = pair.Group;
-            }
-            if ((type is ThemeNoteType.CymbalAccent or ThemeNoteType.CymbalGhost) && cymbal != null) return cymbal;
-            return normal;
+            // Final fallback: Normal
+            return _noteGroups.Find(i => i.NoteType == ThemeNoteType.Normal).Group;
         }
 
         public void OnSettingChanged()
@@ -125,16 +126,6 @@ namespace YARG.Settings.Preview
             // Update color
             var info = FakeTrackPlayer.CurrentGameModeInfo;
             var useStarPower = NoteRef.ForceStarPower ?? FakeTrackPlayer.ForceStarPowerNotes;
-            var group = FindNoteGroup(NoteRef.NoteType, useStarPower);
-            if (_currentNoteGroup != group)
-            {
-                if (_currentNoteGroup != null) _currentNoteGroup.SetActive(false);
-                _currentNoteGroup = group;
-                _currentNoteGroup.SetActive(true);
-                _currentNoteGroup.Initialize();
-                if (NoteRef.NoteType == ThemeNoteType.OpenHOPO)
-                    _currentNoteGroup.ResetEmissionAddition();
-            }
 
             // Guitar lefty flip reverses the color order (Green<->Orange, Red<->Blue)
             // without moving notes: look up the mirrored fret's color, but keep the
@@ -207,21 +198,7 @@ namespace YARG.Settings.Preview
                 _currentNoteGroup.OverrideZeroEmission(stripEmission);
             }
 
-            var baseColor = useStarPower && !NoteRef.ForceMiss && _currentNoteGroup.UsesFolderModel
-                ? info.NoteColorProvider(colorProfile, colorRef) : color;
-            if (useStarPower && !NoteRef.ForceMiss && NoteRef.NoteType == ThemeNoteType.OpenHOPO &&
-                FakeTrackPlayer.SelectedGameMode == GameMode.FiveFretGuitar)
-                baseColor = colorProfile.FiveFretGuitar.OpenHopoNote.ToUnityColor();
-            var openAccent = FakeTrackPlayer.SelectedGameMode == GameMode.FiveFretGuitar &&
-                ThemeManager.IsOpenNote(NoteRef.NoteType)
-                ? (NoteRef.ForceMiss ? color : colorProfile.FiveFretGuitar.OpenNote.ToUnityColor())
-                : (Color?) null;
-            _currentNoteGroup.SetColorWithEmission(color, baseColor, openAccent);
-            _previewColor = _activeSustain != null && _activeSustain.UsesOpenAccent ? openAccent ?? color : color;
-            if (_activeSustain != null)
-            {
-                _activeSustain.SetState(_triggeredHit ? SustainState.Hitting : SustainState.Waiting, _previewColor);
-            }
+            _currentNoteGroup.SetColorWithEmission(color, color);
 
             // Six-fret note models share materials with the barre models, so
             // standard up/down notes need their secondary color set to the same
@@ -301,23 +278,7 @@ namespace YARG.Settings.Preview
             var cacheTransform = transform;
             cacheTransform.localPosition = cacheTransform.localPosition.WithZ(z);
 
-            if (!_triggeredHit && z <= TrackPlayer.STRIKE_LINE_POS && FakeTrackPlayer.ShowHitEffects && !NoteRef.ForceMiss)
-            {
-                _triggeredHit = true;
-                _currentNoteGroup.SetActive(false);
-                FakeTrackPlayer.PlayThemeHit(NoteRef);
-                if (_activeSustain != null) _activeSustain.SetState(SustainState.Hitting, _previewColor);
-            }
-
-            if (_triggeredHit && _activeSustain != null)
-            {
-                if (z + NoteRef.SustainLength <= TrackPlayer.STRIKE_LINE_POS)
-                    _activeSustain.gameObject.SetActive(false);
-                else
-                    _activeSustain.UpdateSustainLine();
-            }
-
-            if (z < -4f - NoteRef.SustainLength)
+            if (z < -4f)
             {
                 ParentPool.Return(this);
             }
@@ -325,44 +286,29 @@ namespace YARG.Settings.Preview
 
         public void DisableIntoPool()
         {
-            if (_activeSustain != null) _activeSustain.gameObject.SetActive(false);
             gameObject.SetActive(false);
         }
 
-        public static GameObject CreateFakeNoteFromTheme(ThemePreset themePreset, VisualStyle style,
-            ThemePreset sustains = null)
+        public static GameObject CreateFakeNoteFromTheme(ThemePreset themePreset, VisualStyle style)
         {
             // Create GameObject
             var notePrefab = new GameObject("Note Prefab");
-            notePrefab.SetActive(false);
             notePrefab.transform.localPosition = Vector3.zero;
             var fakeNote = notePrefab.AddComponent<FakeNote>();
 
-            var manager = ThemeManager.Instance;
-            fakeNote._noteGroups = CreateGroups(manager.GetNoteModels(themePreset, style, false));
-            if (style == VisualStyle.FiveFretGuitar)
-            {
-                var guitar = notePrefab.AddComponent<GuitarPreviewModels>();
-                guitar.StarPowerGroups = CreateGroups(manager.GetNoteModels(themePreset, style, true));
-                if (sustains != null)
-                {
-                    guitar.NormalSustain = manager.CreateGuitarPreviewSustain(notePrefab.transform, sustains, false);
-                    guitar.OpenSustain = manager.CreateGuitarPreviewSustain(notePrefab.transform, sustains, true);
-                }
-            }
+            // Get models
+            var themeContainer = ThemeManager.Instance.GetThemeContainer(themePreset, style);
+            var models = themeContainer.GetThemeComponent().GetNoteModelsForVisualStyle(style, false);
 
-            List<NoteTypePair> CreateGroups(Dictionary<ThemeNoteType, GameObject> models)
+            // Create note groups
+            fakeNote._noteGroups = new List<NoteTypePair>();
+            foreach (var (type, gameObject) in models)
             {
-                var groups = new List<NoteTypePair>(models.Count);
-                foreach (var (type, model) in models)
+                fakeNote._noteGroups.Add(new NoteTypePair
                 {
-                    groups.Add(new NoteTypePair
-                    {
-                        NoteType = type,
-                        Group = NoteGroup.CreateNoteGroupFromTheme(notePrefab.transform, model)
-                    });
-                }
-                return groups;
+                    NoteType = type,
+                    Group = NoteGroup.CreateNoteGroupFromTheme(notePrefab.transform, gameObject)
+                });
             }
 
             // Set layer

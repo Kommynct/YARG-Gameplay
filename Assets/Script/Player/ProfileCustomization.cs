@@ -1,10 +1,7 @@
-﻿using System;
-using System.Collections.Generic;
+﻿using System.Collections.Generic;
 using YARG.Core;
 using YARG.Core.Game;
 using YARG.Settings;
-using YARG.Settings.Customization;
-using YARG.Themes;
 using YARG.Venue.Characters;
 
 namespace YARG.Player
@@ -20,61 +17,6 @@ namespace YARG.Player
         private const string ADDRESSABLE_SLUG = "addressable";
         private const string LOCAL_SLUG = "local";
         private const string LAUNCHER_SLUG = "launcher";
-
-        public enum GuitarComponent
-        {
-            Theme,
-            Notes,
-            Sustains,
-            Strikeline,
-            Effects
-        }
-
-        public static bool HasGuitarThemes(Instrument instrument) =>
-            instrument is Instrument.FiveFretGuitar or Instrument.FiveFretBass or
-                Instrument.FiveFretRhythm or Instrument.FiveFretCoopGuitar;
-
-        public static Guid GetGuitarThemeId(YargProfile profile, Instrument instrument, GuitarComponent component)
-        {
-            if (profile.GuitarThemeSelections != null &&
-                profile.GuitarThemeSelections.TryGetValue($"{instrument}/{component}", out Guid selected))
-            {
-                return selected;
-            }
-            return Guid.Empty;
-        }
-
-        public static ThemePreset GetGuitarTheme(YargProfile profile, Instrument instrument, GuitarComponent component)
-        {
-            var themes = CustomContentManager.ThemePresets;
-            var selection = themes.GetPresetById(GetGuitarThemeId(profile, instrument, component));
-            if (Applies(selection)) return selection;
-
-            var instrumentTheme = themes.GetPresetById(GetGuitarThemeId(profile, instrument, GuitarComponent.Theme));
-            if (Applies(instrumentTheme)) return instrumentTheme;
-
-            var profileTheme = themes.GetPresetById(profile.ThemePreset);
-            return Applies(profileTheme) ? profileTheme : ThemePreset.Default;
-
-            // An older profile may have selected an effect-only preset as its whole theme.
-            bool Applies(ThemePreset preset) =>
-                preset != null && (!preset.EffectsOnly || component == GuitarComponent.Effects);
-        }
-
-        public static void SetGuitarTheme(YargProfile profile, Instrument instrument, GuitarComponent component, Guid id)
-        {
-            string key = $"{instrument}/{component}";
-            if (id == Guid.Empty)
-            {
-                profile.GuitarThemeSelections?.Remove(key);
-                if (profile.GuitarThemeSelections is { Count: 0 }) profile.GuitarThemeSelections = null;
-            }
-            else
-            {
-                profile.GuitarThemeSelections ??= new Dictionary<string, Guid>();
-                profile.GuitarThemeSelections[key] = id;
-            }
-        }
 
         /// <summary>
         /// Whether the assign popups offer per-player targets in addition to the global one.

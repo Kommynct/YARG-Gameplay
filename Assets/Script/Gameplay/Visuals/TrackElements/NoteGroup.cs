@@ -64,30 +64,8 @@ namespace YARG.Gameplay.Visuals
         private MaterialInfo[] _allColoredCache;
         private MaterialInfo[] _coloredMetalMaterialCache;
 
-        private static readonly int BaseColor = Shader.PropertyToID("_BaseColor");
-        private static readonly int LegacyColor = Shader.PropertyToID("_Color");
-        private GuitarNoteStyle _folderStyle;
-        private MaterialPropertyBlock _folderProperties;
-        private Color _folderColor;
-        private Color _folderBaseColor;
-        private Color _folderAccentColor;
-        private Color _folderMetal;
-        private bool _folderColorSet;
-        private bool _folderMetalSet;
-        private float _folderTapStripEmission;
-
         public void Initialize()
         {
-            if (_themeNote == null)
-            {
-                if (_folderStyle == null) _folderStyle = GetComponentInChildren<GuitarNoteStyle>(true);
-                _folderProperties ??= new MaterialPropertyBlock();
-                _folderColorSet = false;
-                _folderMetalSet = false;
-                _folderTapStripEmission = 0f;
-                return;
-            }
-
             _coloredMaterialCache = _themeNote.ColoredMaterials.Select(MaterialInfo.From).ToArray();
             _coloredMaterialNoStarPowerCache = _themeNote.ColoredMaterialsNoStarPower.Select(MaterialInfo.From).ToArray();
             _allColoredCache = _coloredMaterialCache.Concat(_coloredMaterialNoStarPowerCache).ToArray();
@@ -113,49 +91,8 @@ namespace YARG.Gameplay.Visuals
             }
         }
 
-        public void SetColorWithEmission(Color color, Color colorNoStarPower, Color? openAccent = null)
+        public void SetColorWithEmission(Color color, Color colorNoStarPower)
         {
-            if (_folderStyle != null)
-            {
-                var accent = openAccent ?? color;
-                if (_folderColorSet && _folderColor.Equals(color) && _folderBaseColor.Equals(colorNoStarPower)
-                    && _folderAccentColor.Equals(accent))
-                    return;
-
-                _folderColor = color;
-                _folderBaseColor = colorNoStarPower;
-                _folderAccentColor = accent;
-                _folderColorSet = true;
-                var slots = _folderStyle.Slots;
-                for (int i = 0; i < slots.Length; i++)
-                {
-                    switch (slots[i])
-                    {
-                        case "fret":
-                            ApplyFolderColor(i, colorNoStarPower, _folderStyle.Emission);
-                            break;
-                        case "power":
-                            ApplyFolderColor(i, color, Mathf.Max(0.55f, _folderStyle.Emission));
-                            break;
-                        case "color":
-                        case "inner":
-                            ApplyFolderColor(i, color, _folderStyle.Emission);
-                            break;
-                        case "openAccent":
-                            ApplyFolderColor(i, accent, _folderStyle.Emission);
-                            break;
-                        case "shadow":
-                            ApplyFolderColor(i, color * 0.38f, 0f);
-                            break;
-                        case "tapStrip":
-                            var stripColor = Color.Lerp(color * 0.07f, color, _folderTapStripEmission);
-                            ApplyFolderColor(i, stripColor, _folderTapStripEmission);
-                            break;
-                    }
-                }
-                return;
-            }
-
             // Deal with color (with star power)
 
             foreach (var info in _coloredMaterialCache)
@@ -182,20 +119,6 @@ namespace YARG.Gameplay.Visuals
 
         public void SetMetalColor(Color metalColor)
         {
-            if (_folderStyle != null)
-            {
-                if (_folderMetalSet && _folderMetal.Equals(metalColor)) return;
-
-                _folderMetal = metalColor;
-                _folderMetalSet = true;
-                var slots = _folderStyle.Slots;
-                for (int i = 0; i < slots.Length; i++)
-                {
-                    if (slots[i] == "metal") ApplyFolderColor(i, metalColor, 0f);
-                }
-                return;
-            }
-
             if (_coloredMetalMaterialCache.Length == 0) return;
 
             foreach (var info in _coloredMetalMaterialCache)
@@ -209,7 +132,7 @@ namespace YARG.Gameplay.Visuals
 
         public void SetSecondaryColor(Color secondary, Color secondaryNoStarPower)
         {
-            if (_coloredSecondaryMaterialCache is not { Length: > 0 }) return;
+            if (_coloredSecondaryMaterialCache.Length == 0) return;
 
             // Apply secondary color (with star power)
             foreach (var info in _coloredSecondaryMaterialCache)
@@ -237,16 +160,6 @@ namespace YARG.Gameplay.Visuals
         /// </summary>
         public void OverrideZeroEmission(float multiplier)
         {
-            if (_folderStyle != null)
-            {
-                float emission = Mathf.Clamp01(multiplier);
-                if (_folderTapStripEmission != emission)
-                {
-                    _folderTapStripEmission = emission;
-                    _folderColorSet = false;
-                }
-                return;
-            }
             ApplyZeroEmissionOverride(_coloredMaterialCache, multiplier);
             ApplyZeroEmissionOverride(_coloredMaterialNoStarPowerCache, multiplier);
         }
@@ -305,7 +218,6 @@ namespace YARG.Gameplay.Visuals
         /// </summary>
         public void ResetEmissionAddition()
         {
-            if (_folderStyle != null) return;
             ResetEmissionAddition(_coloredMaterialCache);
             ResetEmissionAddition(_coloredMaterialNoStarPowerCache);
         }
@@ -320,16 +232,6 @@ namespace YARG.Gameplay.Visuals
                 }
             }
         }
-
-        private void ApplyFolderColor(int index, Color color, float emission)
-        {
-            _folderProperties.SetColor(BaseColor, color);
-            _folderProperties.SetColor(LegacyColor, color);
-            _folderProperties.SetColor(_emissionColor, color * emission);
-            _folderStyle.Renderer.SetPropertyBlock(_folderProperties, index);
-        }
-
-        public bool UsesFolderModel => _folderStyle != null;
 
         public void SetActive(bool a) => gameObject.SetActive(a);
 

@@ -87,7 +87,7 @@ namespace YARG.Menu.Persistent
                 DesktopShortcutAction.PlayShow => "Play show",
                 DesktopShortcutAction.AddToSetlist => "Add to set",
                 DesktopShortcutAction.StartSetlist => "Start set",
-                DesktopShortcutAction.OpenMoreOptions => "More",
+                DesktopShortcutAction.OpenMoreOptions => YARG.Localization.Localize.Key("Menu.MusicLibrary.MoreOptions"),
                 DesktopShortcutAction.PreviousSection => "Prev section",
                 DesktopShortcutAction.NextSection => "Next section",
                 _ => string.Empty
@@ -141,6 +141,8 @@ namespace YARG.Menu.Persistent
                     button.SetDesktopHint(enabled);
             }
         }
+        private NavigationScheme _modifierVisibilityScheme;
+        private bool _modifierVisible;
         private HelpBarButton _directionButton;
         private MenuAction? _verticalDirectionsModifier;
         private NavigationScheme _scheme;
@@ -202,6 +204,7 @@ namespace YARG.Menu.Persistent
 
         public void Reset()
         {
+            _modifierVisibilityScheme = null;
             _activeScheme = null;
             _showingLibraryShortcuts = false;
             ResetHelpBar();
@@ -210,6 +213,8 @@ namespace YARG.Menu.Persistent
 
         public void SetInfoFromScheme(NavigationScheme scheme)
         {
+            _modifierVisibilityScheme = scheme.ReleaseModifier.HasValue ? scheme : null;
+            _modifierVisible = scheme.IsReleaseModifierAvailable;
             _activeScheme = scheme;
 
             // Show/hide music player
@@ -276,6 +281,12 @@ namespace YARG.Menu.Persistent
                 if (entry.Action == MenuAction.Right)
                 {
                     hasRight = true;
+                    continue;
+                }
+
+                // Don't create a button for hidden actions
+                if (entry.Hide || (entry.Action == scheme.ReleaseModifier && !_modifierVisible))
+                {
                     continue;
                 }
 
@@ -361,6 +372,10 @@ namespace YARG.Menu.Persistent
 
         private void Update()
         {
+            if (_modifierVisibilityScheme != null &&
+                _modifierVisible != _modifierVisibilityScheme.IsReleaseModifierAvailable)
+                SetInfoFromScheme(_modifierVisibilityScheme);
+
             if (_activeScheme != null && _shortcutLibrary != null)
             {
                 bool shouldShow = ShouldShowLibraryShortcuts();
