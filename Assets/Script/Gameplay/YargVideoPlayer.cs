@@ -24,6 +24,7 @@ public class YargVideoPlayer : MonoBehaviour
     private bool _usingVLC = false;
     // The 180-degree flip happens in BlitContained rather than in VLCMediaPlayer; see TryInitializeVLC.
     private bool _flipInBlit;
+    private bool _vlcPlayRequested;
     // Latches prepareCompleted to one fire per Prepare() -- see OnVLCTextureResized.
     private bool _vlcPreparedFired = false;
     private VlcTimeWatch _timeWatch;
@@ -406,6 +407,7 @@ public class YargVideoPlayer : MonoBehaviour
 #if VLC_SUPPORTED
         if (usingVlc)
         {
+            _vlcPlayRequested = false;
             _vlcPreparedFired = false;
             _vlcDisplayAspect = 0f;
             _vlcStopRequested = false;
@@ -530,7 +532,11 @@ public class YargVideoPlayer : MonoBehaviour
         if (usingVlc)
         {
             _vlcStopRequested = false;
-            _vlcPlayer.Play();
+            _vlcPlayRequested = true;
+            if (_vlcPlayer.MediaPlayer.State == LibVLCSharp.VLCState.Paused)
+                _vlcPlayer.MediaPlayer.SetPause(false);
+            else
+                _vlcPlayer.Play();
             return;
         }
 #endif
@@ -547,6 +553,7 @@ public class YargVideoPlayer : MonoBehaviour
         {
             // SetPause, never Pause(): VLCMediaPlayer.Pause() is libvlc_media_player_pause, which
             // toggles -- on a player that hasn't reached Playing yet it starts playback instead.
+            _vlcPlayRequested = false;
             _vlcPlayer.MediaPlayer.SetPause(true);
             return;
         }
@@ -563,6 +570,7 @@ public class YargVideoPlayer : MonoBehaviour
 #if VLC_SUPPORTED
         if (usingVlc)
         {
+            _vlcPlayRequested = false;
             _vlcStopRequested = true;
             _vlcFirstPictureDeadline = -1f;
             _vlcPlayer.Stop();
@@ -885,7 +893,6 @@ public class YargVideoPlayer : MonoBehaviour
         if (usingVlc)
         {
             _timeWatch.Start();
-            _vlcPlayer.OnPlayerStateChanged.AddListener(OnVlcPreparationStateChanged);
         }
 #endif
     }
@@ -1007,8 +1014,13 @@ public class YargVideoPlayer : MonoBehaviour
 
     private void OnVlcPreparationStateChanged(LibVLCSharp.VLCState state)
     {
-        if (usingVlc && !_vlcPreparedFired && state == LibVLCSharp.VLCState.Error)
-            FallBackFromVlc("VLC reported a preparation error.");
+        // A prepare-time pause may be acknowledged after the song started.
+        if (usingVlc && _vlcPlayRequested && state == LibVLCSharp.VLCState.Paused &&
+            _vlcPlayer.MediaPlayer?.State == LibVLCSharp.VLCState.Paused)
+            _vlcPlayer.MediaPlayer.SetPause(false);
+
+        if (usingVlc && state == LibVLCSharp.VLCState.Error)
+            FallBackFromVlc("VLC reported a video playback error.");
     }
 
     private void FallBackToUnity(string reason)

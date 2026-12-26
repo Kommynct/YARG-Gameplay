@@ -10,6 +10,8 @@ using UnityEngine.Networking;
 using YARG.Core.Audio;
 using YARG.Core.Game;
 using YARG.Core.IO;
+using YARG.Core.Input;
+using YARG.Menu.Navigation;
 using YARG.Core.Logging;
 using YARG.Core.Song;
 using YARG.Helpers;
@@ -98,13 +100,85 @@ namespace YARG.Menu.MusicLibrary
         }
         private static RemotePlaybackView _remotePlaybackView;
 
-        private void OpenRemoteLibrary()
+        private SelectionSnapshot? _localSelection;
+        private string _resultsSelection;
+
+        private void SwitchLibrarySource()
+        {
+            if (MenuState != MenuState.Library || IsNavigationSchemeBlocked()) return;
+            if (_remoteSource) CloseRemoteLibrary();
+            else OpenRemoteLibrary();
+        }
+
+        private NavigationScheme CreateRemoteNavigation()
+        {
+            _sidebar.UpdatePlayButtonLabel(false);
+            return new NavigationScheme(new()
+            {
+                new NavigationScheme.Entry(MenuAction.Up, "Menu.Common.Up",
+                    ctx => { SetWrapAroundState(!ctx.IsRepeat); SelectedIndex--; }),
+                new NavigationScheme.Entry(MenuAction.Down, "Menu.Common.Down",
+                    ctx => { SetWrapAroundState(!ctx.IsRepeat); SelectedIndex++; }),
+                new NavigationScheme.Entry(MenuAction.Green, "Menu.Common.Confirm",
+                    () => CurrentSelection?.PrimaryButtonClick(), hide: true),
+                new NavigationScheme.Entry(MenuAction.Red, "Menu.Common.Back", Back, hide: true),
+                new NavigationScheme.Entry(MenuAction.Yellow, _remoteQueueView ?
+                    "Menu.MusicLibrary.VideoResults" : "Menu.MusicLibrary.Downloads", ToggleDownloads),
+                new NavigationScheme.Entry(MenuAction.Blue, "Menu.MusicLibrary.VideoOptions", OpenVideoOptions),
+                new NavigationScheme.Entry(MenuAction.Orange, "Menu.MusicLibrary.MoreOptions",
+                    () => CurrentSelection?.SecondaryTextClick()),
+                new NavigationScheme.Entry(MenuAction.Select, "Menu.MusicLibrary.MoreOptions",
+                    () => CurrentSelection?.SecondaryTextClick(), hide: true),
+                new NavigationScheme.Entry(MenuAction.Search, "Menu.MusicLibrary.Search", _searchField.Focus, hide: true)
+            }, false);
+        }
+
+        private void ToggleDownloads()
+        {
+            StopRemotePreview();
+            if (!_remoteQueueView) _resultsSelection = CurrentSelection?.StableId;
+            _remoteQueueView = !_remoteQueueView;
+            _needsNavigationSchemeRefresh = true;
+            RequestViewListUpdate();
+            if (_remoteQueueView || !SetIndexToStableId(_resultsSelection)) SelectedIndex = 0;
+            UpdateSortInformationHeader();
+        }
+
+        private void OpenVideoOptions()
+        {
+            var manager = DialogManager.Instance;
+            var dialog = manager.ShowList("YouTube Music");
+            dialog.ClearButtons();
+            dialog.BackAction = () => manager.TryClearDialog(dialog);
+            void Add(string title, Action action) => dialog.AddNavigatableListButton(title, () =>
+            {
+                if (manager.TryClearDialog(dialog)) action();
+            });
+            Add(_remoteQueueView ? "Search results" : "Downloads", ToggleDownloads);
+            Add(_remote.Queue.ImportsPaused ? "Resume downloads" : "Pause downloads", () =>
+            {
+                if (_remote.Queue.ImportsPaused) _remote.Queue.ResumeImports();
+                else _remote.Queue.PauseImports();
+                RemoteChanged();
+            });
+            if (!_remote.Settings.PreviewPermissionConfirmed && !_remote.Settings.DownloadPermissionConfirmed)
+                Add("Enable song previews", () => ShowImportActions("YouTube previews",
+                    "Enable short previews for media you are authorized to access.",
+                    ("Enable previews", () => { _remote.Settings.PreviewPermissionConfirmed = true; _remote.Save(); RemoteChanged(); })));
+            Add("Charting settings", OpenChartingSettings);
+            Add("Local songs", CloseRemoteLibrary);
+            Add("Back", () => { });
+            dialog.SelectFirstListButton();
+        }
+
+        internal void OpenRemoteLibrary()
         {
             try
             {
                 _remote ??= RemoteLibraryRuntime.Instance;
                 _remote.Queue.Changed -= RemoteChanged;
                 _remote.Queue.Changed += RemoteChanged;
+                _localSelection = CaptureSelectionSnapshot();
                 ClearPreview();
                 _remoteQueueView = false;
                 _remoteSource = true;
@@ -112,8 +186,10 @@ namespace YARG.Menu.MusicLibrary
                 _remote.ActivateImports();
                 _needsNavigationSchemeRefresh = true;
                 UpdateSearch(true);
+                SelectedIndex = 0;
+                UpdateSortInformationHeader();
             }
-            catch (Exception ex) { _remoteMessage = ex.Message; YargLogger.LogException(ex); }
+            catch (Exception ex) { ReportImportError(ex); }
         }
         private void RemoteChanged() => Interlocked.Exchange(ref _remoteDirty, 1);
         private bool UpdateRemoteSearch(bool force)
@@ -126,7 +202,11 @@ namespace YARG.Menu.MusicLibrary
                 StopRemotePreview();
                 _remotePreviewWarmup?.Cancel();
                 _lastRemotePreviewSelection = null;
-                if (query != _remoteQuery) _remoteQueueView = false;
+                if (query != _remoteQuery && _remoteQueueView)
+                {
+                    _remoteQueueView = false;
+                    _needsNavigationSchemeRefresh = true;
+                }
                 _remoteQuery = query;
                 _remoteTracks.Clear();
                 _remoteTrackIds.Clear();
@@ -235,24 +315,9 @@ namespace YARG.Menu.MusicLibrary
             var jobs = _remoteQueueView ? _remote.Queue.Snapshot() : null;
             int active = 0;
             var jobsByVideo = _remoteQueueView ? null : _remote.Queue.SearchJobs(_remoteTrackIds, out active);
-            var list = new List<ViewType>(5 + (_remoteQueueView ? jobs.Length : _remoteTracks.Count))
-            {
-                new RemoteLibraryViewType("local", "← Local songs", "", CloseRemoteLibrary),
-                new RemoteLibraryViewType("queue", _remoteQueueView ? "Back to YouTube Music" : "Downloads" +
-                    (active > 0 ? $" ({active})" : ""), "", () =>
-                    { StopRemotePreview(); _remoteQueueView = !_remoteQueueView; RequestViewListUpdate(); }),
-            };
-
+            var list = new List<ViewType>(2 + (_remoteQueueView ? jobs.Length : _remoteTracks.Count));
             if (_remoteQueueView)
             {
-                list.Add(new RemoteLibraryViewType("manage", "Charting settings", "", OpenChartingSettings));
-                list.Add(new RemoteLibraryViewType("pause", _remote.Queue.ImportsPaused ? "Resume downloads" : "Pause downloads",
-                    "Imports continue while playing", () =>
-                    {
-                        if (_remote.Queue.ImportsPaused) _remote.Queue.ResumeImports();
-                        else _remote.Queue.PauseImports();
-                        RemoteChanged();
-                    }));
                 for (int i = jobs.Length - 1; i >= 0; i--)
                     list.Add(RemoteTrackRow(jobs[i].Track, jobs[i]));
                 if (recovering)
@@ -278,10 +343,6 @@ namespace YARG.Menu.MusicLibrary
             if (!string.IsNullOrEmpty(_remoteContinuation))
                 list.Add(new RemoteLibraryViewType("more", _remoteSearching ? "Loading…" : "More videos",
                     _remotePageFailed ? "Select to retry this page" : "", () => SearchRemote(true).Forget()));
-            if (!_remote.Settings.PreviewPermissionConfirmed && !_remote.Settings.DownloadPermissionConfirmed)
-                list.Add(new RemoteLibraryViewType("previews", "Enable song previews", "Play a short sample of the selected video",
-                    () => ShowImportActions("YouTube previews", "Enable short previews for media you are authorized to access.",
-                        ("Enable previews", () => { _remote.Settings.PreviewPermissionConfirmed = true; _remote.Save(); RemoteChanged(); }))));
             return list;
         }
 
@@ -533,6 +594,9 @@ namespace YARG.Menu.MusicLibrary
             _needsNavigationSchemeRefresh = true;
             _remoteSearchCancellation?.Cancel();
             UpdateSearch(true);
+            if (_localSelection is { } selection) RestoreSelectionSnapshot(selection);
+            _localSelection = null;
+            UpdateSortInformationHeader();
         }
 
         private void ActivateRemoteTrack(RemoteTrack track)
@@ -719,7 +783,7 @@ namespace YARG.Menu.MusicLibrary
             catch (Exception ex) { ReportImportError(ex); }
         }
 
-        private void ShowLocalChartOptions(YARG.Core.Song.SongEntry song, GenerationOptions options)
+        private void ShowLocalChartOptions(YARG.Core.Song.SongEntry song, GenerationOptions options, int focus = 0)
         {
             var manager = DialogManager.Instance;
             var dialog = manager.ShowList(SafeDialogText("Chart difficulties · " + song.Name.Original));
@@ -737,9 +801,10 @@ namespace YARG.Menu.MusicLibrary
             options.Instruments = new[] { "five-fret-guitar" };
             options.Difficulties = options.Difficulties.Intersect(available).ToArray();
             dialog.BackAction = () => manager.TryClearDialog(dialog);
-            void Reopen() => ShowLocalChartOptions(song, options);
+            void Reopen() => ShowLocalChartOptions(song, options, focus);
             void Button(string label, Action action) => dialog.AddNavigatableListButton(SafeDialogText(label), () =>
             {
+                focus = dialog.ListIndex;
                 if (!manager.TryClearDialog(dialog)) return;
                 try { action(); }
                 catch (Exception ex) { ReportImportError(ex); }
@@ -773,12 +838,12 @@ namespace YARG.Menu.MusicLibrary
                             index => { options.Device = model.Devices[index]; Reopen(); }, Reopen));
                 Button("Seed: " + options.SeedLabel, () => RemoteChartingOptionsMenu.EditSeed(options, () => { }, Reopen));
                 if (model.AutochartOptionsVersion is 1 or 2)
-                    Button("Advanced Autochart options", () => RemoteChartingOptionsMenu.EditAdvanced(options, model, () => { }, Reopen));
+                    Button("Advanced Autochart options", () => RemoteChartingOptionsMenu.EditAdvanced(options, model, () => { }, Reopen, importedTiming: true));
             }
             else Button("Updated Autochart adapter required", () => ShowImportActions("Autochart",
                 "Launch the updated YARG build to install the bundled imported-sync adapter."));
             Button("Cancel", () => { });
-            dialog.SelectFirstListButton();
+            dialog.SelectFirstListButton(focus);
         }
 
         private void ConfirmLocalGeneration(YARG.Core.Song.SongEntry song, GenerationOptions options, PluginManifest plugin, ChartModel model)
@@ -821,11 +886,12 @@ namespace YARG.Menu.MusicLibrary
             try
             {
                 var runtime = _remote;
-                await Task.Run(() => LocalChartGeneration.Generate(song, options, runtime.Queue,
+                var change = await Task.Run(() => LocalChartGeneration.Generate(song, options, runtime.Queue,
                     runtime.Settings, runtime.Plugins,
                     (stage, fraction) => ((IProgress<string>)progress).Report($"~{(int)Math.Floor(fraction * 100)}% · {stage}"),
                     cancellation.Token), cancellation.Token);
                 if (dialog != null && dialog.gameObject.activeInHierarchy) manager.ClearDialog();
+                YARG.Scores.ScoreContainer.ApplyChartChange(change);
                 ToastManager.ToastSuccess("Generated difficulties saved");
                 if (this != null && isActiveAndEnabled) RefreshSongs();
                 else SetReload(MusicLibraryReloadState.Full);
@@ -848,6 +914,8 @@ namespace YARG.Menu.MusicLibrary
             StopRemotePreview();
             var manager = DialogManager.Instance;
             var dialog = manager.ShowList(SafeDialogText(job.Track.Title));
+            dialog.ClearButtons();
+            dialog.BackAction = () => manager.TryClearDialog(dialog);
             dialog.AddNavigatableListButton("Regenerate chart…", () =>
             {
                 manager.ClearDialog();
@@ -856,25 +924,27 @@ namespace YARG.Menu.MusicLibrary
             foreach (var difficulty in _remote.Queue.AvailableDifficulties(job))
             {
                 var label = char.ToUpperInvariant(difficulty[0]) + difficulty.Substring(1);
-                dialog.AddListButton("Add " + label, () =>
+                dialog.AddNavigatableListButton("Add " + label, () =>
                 {
                     manager.ClearDialog();
                     try { _remote.Queue.AddDifficulty(job.Id, difficulty); }
                     catch (Exception ex) { ReportImportError(ex); }
-                }, false);
+                });
             }
-            dialog.AddListButton("Remove download", () =>
+            dialog.AddNavigatableListButton("Remove download", () =>
             {
                 manager.ClearDialog();
                 ShowImportActions("Remove " + job.Track.Title, "This removes the generated song folder and its cached import.",
                     ("Remove", () => { _remote.Queue.Remove(job.Id); RefreshSongs(); }));
-            }, false);
+            });
+            dialog.AddNavigatableListButton("Back", () => dialog.BackAction());
+            dialog.SelectFirstListButton();
         }
 
         private void EditFailedImport(ImportJob job) =>
             ShowRemoteImportOptions(job.Track, (job.UpdateOptions ?? job.Options).Copy(), job.VideoMaxHeight, job, retry: true);
 
-        private void ShowRemoteImportOptions(RemoteTrack track, GenerationOptions options, int height, ImportJob regenerate = null, bool retry = false)
+        private void ShowRemoteImportOptions(RemoteTrack track, GenerationOptions options, int height, ImportJob regenerate = null, bool retry = false, int focus = 0)
         {
             var manager = DialogManager.Instance;
             var dialog = manager.ShowList(SafeDialogText((retry ? "Retry " : regenerate == null ? "Import " : "Regenerate chart for ") + track.Title));
@@ -885,9 +955,10 @@ namespace YARG.Menu.MusicLibrary
 
             void Back() { if (retry && regenerate.Stage == ImportStage.Failed) ActivateRemoteTrack(track); else if (!retry && regenerate != null) ManageRemoteSong(regenerate); }
             dialog.BackAction = () => { if (manager.TryClearDialog(dialog)) Back(); };
-            void Reopen() => ShowRemoteImportOptions(track, options, height, regenerate, retry);
+            void Reopen() => ShowRemoteImportOptions(track, options, height, regenerate, retry, focus);
             void Button(string label, Action action) => dialog.AddNavigatableListButton(SafeDialogText(label), () =>
             {
+                focus = dialog.ListIndex;
                 if (!manager.TryClearDialog(dialog)) return;
                 try { action(); }
                 catch (Exception ex) { ReportImportError(ex); }
@@ -953,7 +1024,7 @@ namespace YARG.Menu.MusicLibrary
             Button("Reset to saved defaults", () => ShowRemoteImportOptions(track, _remote.Settings.Generation.Copy(),
                 regenerate?.VideoMaxHeight ?? _remote.Settings.VideoMaxHeight, regenerate, retry));
             Button("Cancel", Back);
-            dialog.SelectFirstListButton();
+            dialog.SelectFirstListButton(focus);
         }
 
         private void PrepareRemoteImport(RemoteTrack track, ImportJob job, GenerationOptions requestedOptions = null, int? videoHeight = null, bool regenerateChart = false)
@@ -1099,11 +1170,15 @@ namespace YARG.Menu.MusicLibrary
                 if (waiting.All(job =>
                 {
                     var song = FindRemoteSong(job.SongDirectory);
-                    return song != null &&
+                    return song != null && (job.ScoreChange == null || song.Hash.HashBytes.SequenceEqual(job.ScoreChange.After)) &&
                         AbridgedFileInfo.Validate(Path.Combine(job.SongDirectory, "notes.chart"), song.GetLastWriteTime());
                 }))
                 {
-                    foreach (var job in waiting) _remote.Queue.MarkRegistered(job.Id);
+                    foreach (var job in waiting)
+                    {
+                        YARG.Scores.ScoreContainer.ApplyChartChange(job.ScoreChange);
+                        _remote.Queue.MarkRegistered(job.Id);
+                    }
                     _remoteRegistrationRetryAt = 0;
                     return;
                 }
@@ -1112,7 +1187,10 @@ namespace YARG.Menu.MusicLibrary
                 foreach (var job in waiting)
                 {
                     if (FindRemoteSong(job.SongDirectory) != null)
+                    {
+                        YARG.Scores.ScoreContainer.ApplyChartChange(job.ScoreChange);
                         _remote.Queue.MarkRegistered(job.Id);
+                    }
                     else
                     {
                         _remoteMessage = "YARG scanner rejected imported song: " + job.Track.Title + ". See badsongs.txt in the settings folder.";
