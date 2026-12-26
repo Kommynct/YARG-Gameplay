@@ -47,7 +47,7 @@ selectTransition.Begin(1);
 Check(selectTransition.Consume(true, 1), "duplicate Select press cannot enter destination scheme");
 Check(selectTransition.Consume(false, 1.01), "transition release is consumed");
 Check(selectTransition.Consume(true, 1.02), "rapid re-press cannot open More Options after currently playing");
-Check(selectTransition.Consume(false, 1.03), "duplicate release extends quiet interval");
+Check(selectTransition.Consume(false, 1.03), "duplicate release is consumed");
 Check(!selectTransition.Consume(true, 1.16), "fresh Select opens More Options after input settles");
 Check(!selectTransition.Consume(false, 1.17), "normal release is unaffected");
 selectTransition.Begin(2);
@@ -57,6 +57,33 @@ Check(!selectTransition.Consume(true, 5), "lost release cannot permanently block
 selectTransition.Begin(6);
 selectTransition.Reset();
 Check(!selectTransition.Consume(true, 6.01), "unchanged scheme does not debounce Select");
+
+// Five physical Select taps, including a brief release bounce and a split press.
+int taps = 0;
+foreach (var (time, down) in new[] { (0, true), (190, false), (496, true), (653, false),
+    (656, true), (658, false), (900, true), (904, false), (920, true), (1070, false),
+    (1335, true), (1554, false), (1803, true), (1998, false) })
+{
+    if (selectTransition.Consume(down, time / 1000.0) || !down) continue;
+    taps++;
+    selectTransition.Begin(time / 1000.0);
+}
+Check(taps == 5, "Santroller transition chatter must not add or lose a tap");
+
+// Continuous short Select cycles previously moved the deadline forever.
+selectTransition.Begin(10);
+int accepted = 0;
+for (int i = 0; i < 1000; i++)
+{
+    double t = 10 + i * .05;
+    Check(modifier.Press("guitar") && modifier.Use("guitar"), "Orange strum");
+    Check(modifier.Release("guitar", out used) && used, "release after strum");
+    selectTransition.Consume(false, t + .01);
+    if (selectTransition.Consume(true, t + .05)) continue;
+    accepted++;
+    selectTransition.Begin(t + .05);
+}
+Check(accepted >= 300, "sustained navigation must not starve Select");
 
 // The stack operation used by Navigator must preserve overlay order and ownership.
 var stack = new Stack<object>();
@@ -92,6 +119,13 @@ var popup = Read("MusicLibraryPopupMenu.cs");
 var popupBase = Read("PopupMenu.cs");
 var navigator = Read("Navigator.cs");
 var helpBar = Read("HelpBar.cs");
+Check(library.Contains("GoToPreviousSection, hide: hideJumpHint") &&
+      library.Contains("GoToNextSection, hide: hideJumpHint") &&
+      library.Contains("hideJumpHint = !pages && !_remoteSource && MenuState == MenuState.Library"),
+      "hide the duplicate help slot but retain pages and both bindings");
+int cleanup = navigator.IndexOf("previousPress.Action == MenuAction.Select && previousPress.Player == player");
+Check(cleanup >= 0 && cleanup < navigator.IndexOf("select && _selectTransition.Consume"),
+    "a fresh Select press clears stale interception for its player");
 Check(!library.Contains("MenuAction.Orange, \"Menu.MusicLibrary.MoreOptions\"") &&
       !playlist.Contains("MenuAction.Orange, \"Menu.MusicLibrary.MoreOptions\""), "Orange must never advertise options");
 Check(library.Contains("MenuAction.Select, \"Menu.MusicLibrary.MoreOptions\", OpenMoreOptions") &&

@@ -422,16 +422,19 @@ namespace YARG.Menu.MusicLibrary
 
             bool isSelectingPlaylist = MenuState == MenuState.PlaylistSelect;
             _sidebar.UpdatePlayButtonLabel(ShowPlaylist.Count > 0);
-            string jumpKey = SettingsManager.Settings.NavigationJumpDistance.Value == NavigationJumpDistance.Pages
+            bool pages = SettingsManager.Settings.NavigationJumpDistance.Value == NavigationJumpDistance.Pages;
+            // Orange already labels section jumps. Keep both directional bindings.
+            bool hideJumpHint = !pages && !_remoteSource && MenuState == MenuState.Library;
+            string jumpKey = pages
                 ? "Menu.MusicLibrary.SkipPage"
                 : "Menu.MusicLibrary.SkipSection";
             NavigationScheme.Entry leftEntry = MenuState == MenuState.Playlist
                 ? new NavigationScheme.Entry(MenuAction.Left, "Menu.MusicLibrary.MoveInPlaylist", MovePlaylistEntryUp)
-                : new NavigationScheme.Entry(MenuAction.Left, jumpKey, GoToPreviousSection);
+                : new NavigationScheme.Entry(MenuAction.Left, jumpKey, GoToPreviousSection, hide: hideJumpHint);
 
             NavigationScheme.Entry rightEntry = MenuState == MenuState.Playlist
                 ? new NavigationScheme.Entry(MenuAction.Right, "Menu.MusicLibrary.MoveInPlaylist", MovePlaylistEntryDown)
-                : new NavigationScheme.Entry(MenuAction.Right, jumpKey, GoToNextSection);
+                : new NavigationScheme.Entry(MenuAction.Right, jumpKey, GoToNextSection, hide: hideJumpHint);
 
             // Give yellow the same behaviour as green: press to add to set, hold to start the set
             NavigationScheme.Entry yellowEntry;

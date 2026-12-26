@@ -300,6 +300,18 @@ namespace YARG.Menu.Navigation
         private void ProcessInput(YargPlayer player, ref GameInput input)
         {
             bool select = input.Action == (int) MenuAction.Select;
+            // Select has no repeat. A transition or loading screen can consume its
+            // release before EndNavigationHold, leaving the next real press blocked.
+            if (select && input.Button)
+            {
+                for (int i = _interceptedPresses.Count - 1; i >= 0; i--)
+                {
+                    var previousPress = _interceptedPresses[i];
+                    if (previousPress.Action == MenuAction.Select && previousPress.Player == player)
+                        _interceptedPresses.RemoveAt(i);
+                }
+            }
+
             if (select && _selectTransition.Consume(input.Button, input.Time))
                 return;
 
@@ -424,12 +436,13 @@ namespace YARG.Menu.Navigation
                 return;
             }
 
-            InvokeNavigationEvent(context);
-
+            // Register before dispatch so a transition inside the handler
+            // can cancel this repeat along with the other held directions.
             if (RepeatActions.Contains(context.Action))
             {
                 _repeatInputs.Add(new RepeatContext(context));
             }
+            InvokeNavigationEvent(context);
         }
 
         private void EndNavigationHold(NavigationContext context)
@@ -618,6 +631,7 @@ namespace YARG.Menu.Navigation
             if (isCurrent?.Invoke() == false) return;
             ClearModifiers();
             if (isCurrent?.Invoke() == false) return;
+            StopVerticalRepeats();
             _schemeStack.Push(scheme);
             UpdateHelpBar().Forget();
         }
@@ -629,7 +643,10 @@ namespace YARG.Menu.Navigation
             if (ReferenceEquals(previous, replacement)) return true;
 
             if (_schemeStack.TryPeek(out var top) && ReferenceEquals(top, previous))
+            {
+                StopVerticalRepeats();
                 ClearModifiers();
+            }
 
             if (!NavigationSchemeStack.TryReplace(_schemeStack, previous, replacement))
                 return false;
@@ -649,6 +666,7 @@ namespace YARG.Menu.Navigation
         public void PushSchemeImmediate(NavigationScheme scheme)
         {
             ClearModifiers();
+            StopVerticalRepeats();
             _schemeStack.Push(scheme);
             UpdateHelpBar().Forget();
         }
@@ -675,6 +693,7 @@ namespace YARG.Menu.Navigation
 
         public void PopScheme()
         {
+            StopVerticalRepeats();
             ClearModifiers();
             if (_schemeStack.Count == 0)
             {
