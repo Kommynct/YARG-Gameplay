@@ -826,6 +826,18 @@ namespace YARG.Menu.Navigation
         private void ProcessInput(YargPlayer player, ref GameInput input)
         {
             bool select = input.Action == (int) MenuAction.Select;
+            // Select has no repeat. A transition or loading screen can consume its
+            // release before EndNavigationHold, leaving the next real press blocked.
+            if (select && input.Button)
+            {
+                for (int i = _interceptedPresses.Count - 1; i >= 0; i--)
+                {
+                    var previousPress = _interceptedPresses[i];
+                    if (previousPress.Action == MenuAction.Select && previousPress.Player == player)
+                        _interceptedPresses.RemoveAt(i);
+                }
+            }
+
             if (select && _selectTransition.Consume(input.Button, input.Time))
                 return;
 

@@ -58,6 +58,18 @@ selectTransition.Begin(6);
 selectTransition.Reset();
 Check(!selectTransition.Consume(true, 6.01), "unchanged scheme does not debounce Select");
 
+// Five physical Select taps, including a brief release bounce and a split press.
+int taps = 0;
+foreach (var (time, down) in new[] { (0, true), (190, false), (496, true), (653, false),
+    (656, true), (658, false), (900, true), (904, false), (920, true), (1070, false),
+    (1335, true), (1554, false), (1803, true), (1998, false) })
+{
+    if (selectTransition.Consume(down, time / 1000.0) || !down) continue;
+    taps++;
+    selectTransition.Begin(time / 1000.0);
+}
+Check(taps == 5, "Santroller transition chatter must not add or lose a tap");
+
 // The stack operation used by Navigator must preserve overlay order and ownership.
 var stack = new Stack<object>();
 var mainScheme = new object();
@@ -92,6 +104,10 @@ var popup = Read("MusicLibraryPopupMenu.cs");
 var popupBase = Read("PopupMenu.cs");
 var navigator = Read("Navigator.cs");
 var helpBar = Read("HelpBar.cs");
+int cleanup = navigator.IndexOf("previousPress.Action == MenuAction.Select && previousPress.Player == player");
+Check(cleanup >= 0 && cleanup < navigator.IndexOf("select && _selectTransition.Consume"),
+    "a fresh Select press clears stale interception for its player");
+Check(popup.Contains("\"RandomSong\", \"YouTubeMusic\", \"BackToTop\""), "YouTube Music follows Random Song");
 Check(!library.Contains("MenuAction.Orange, \"Menu.MusicLibrary.MoreOptions\"") &&
       !playlist.Contains("MenuAction.Orange, \"Menu.MusicLibrary.MoreOptions\""), "Orange must never advertise options");
 Check(library.Contains("MenuAction.Select, \"Menu.MusicLibrary.MoreOptions\", OpenMoreOptions") &&
