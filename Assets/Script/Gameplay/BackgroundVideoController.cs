@@ -83,6 +83,7 @@ namespace YARG.Gameplay
         private bool _videoRevealed;
         private bool _videoEnding;
         private long _revealFrameBaseline;
+        private float _startupRetryAt = float.PositiveInfinity;
 
         // A SetTime seek is in flight. Update and the pause/resume paths leave the player alone
         // until it lands.
@@ -191,6 +192,17 @@ namespace YARG.Gameplay
 
             RevealVideoWhenPlaying(force: false);
 
+            // A start seek can advance VLC's clock without delivering a picture. Give the
+            // decoder one resume-style realignment, without repeatedly seeking slow media.
+            if (!_videoRevealed && !_videoEnding && _videoPlayer.usingVlc &&
+                !_gameManager.Paused && _parkState == ParkState.None &&
+                Time.unscaledTime >= _startupRetryAt)
+            {
+                _startupRetryAt = float.PositiveInfinity;
+                if (_videoPlayer.framesDelivered == _revealFrameBaseline)
+                    ResyncVideoToSong();
+            }
+
             // Faded out before it stops: what a stopped player leaves on the texture is undefined.
             // Both checks are false for a looping video's NaN end time.
             double videoPosition = time + _videoStartTime;
@@ -239,6 +251,7 @@ namespace YARG.Gameplay
             }
 
             _revealFrameBaseline = _videoPlayer.framesDelivered;
+            _startupRetryAt = Time.unscaledTime + 1f;
 
             // Update stops at the start for a video outside the song folder, so reveal it now.
             if (!_followsSong)
