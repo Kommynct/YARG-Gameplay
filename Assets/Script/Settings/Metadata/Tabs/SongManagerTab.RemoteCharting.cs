@@ -213,7 +213,9 @@ namespace YARG.Settings.Metadata
         {
             var manager = DialogManager.Instance;
             var dialog = manager.ShowList("Charting plugins");
-            dialog.AddListButton("Open plugin folder", () =>
+            dialog.ClearButtons();
+            dialog.BackAction = () => manager.TryClearDialog(dialog);
+            dialog.AddNavigatableListButton("Open plugin folder", () =>
             {
                 try
                 {
@@ -221,14 +223,14 @@ namespace YARG.Settings.Metadata
                     FileExplorerHelper.OpenFolder(runtime.Settings.PluginRoot);
                 }
                 catch (Exception ex) { ShowChartStatus(ex.Message); }
-            }, false);
-            dialog.AddListButton("Rescan plugins", () => { manager.ClearDialog(); ManageChartPlugins(runtime); }, false);
+            });
+            dialog.AddNavigatableListButton("Rescan plugins", () => { manager.ClearDialog(); ManageChartPlugins(runtime); });
             foreach (var plugin in runtime.Plugins.Discover())
             {
                 bool enabled = runtime.Plugins.IsTrusted(plugin);
                 var label = string.Join(", ", ImportModels(plugin).Select(ModelLabel));
                 label = (label == "" ? plugin.Id : label + " (" + plugin.Id + ")") + " · " + plugin.Version;
-                dialog.AddListButton((enabled ? "Disable " : "Enable ") + PlainText(label), () =>
+                dialog.AddNavigatableListButton((enabled ? "Disable " : "Enable ") + PlainText(label), () =>
                 {
                     manager.ClearDialog();
                     if (enabled)
@@ -249,8 +251,10 @@ namespace YARG.Settings.Metadata
                         confirm.Text.text = "Enable";
                         warning.AddDialogButton("Menu.Common.Cancel", MenuData.Colors.CancelButton, manager.ClearDialog);
                     }
-                }, false);
+                });
             }
+            dialog.AddNavigatableListButton("Back", () => dialog.BackAction());
+            dialog.SelectFirstListButton();
             void Finish()
             {
                 var settings = runtime.Settings;
@@ -438,7 +442,7 @@ namespace YARG.Settings.Metadata
             }, back);
         }
 
-        internal static void EditAdvanced(GenerationOptions options, ChartModel model, Action changed, Action back)
+        internal static void EditAdvanced(GenerationOptions options, ChartModel model, Action changed, Action back, int focus = 0, bool importedTiming = false)
         {
             if (model.AutochartOptionsVersion is not (1 or 2)) { back(); return; }
             var manager = DialogManager.Instance;
@@ -447,7 +451,7 @@ namespace YARG.Settings.Metadata
             dialog.ClearButtons();
             dialog.BackAction = () => { if (manager.TryClearDialog(dialog)) back(); };
 
-            void Reopen() => EditAdvanced(options, model, changed, back);
+            void Reopen() => EditAdvanced(options, model, changed, back, focus, importedTiming);
             void Apply(Action<AutochartGenerationOptions> edit)
             {
                 var next = current.Copy();
@@ -459,7 +463,11 @@ namespace YARG.Settings.Metadata
             }
             void Button(string label, Action action)
             {
-                dialog.AddNavigatableListButton(Plain(label), () => { if (manager.TryClearDialog(dialog)) action(); });
+                dialog.AddNavigatableListButton(Plain(label), () =>
+                {
+                    focus = dialog.ListIndex;
+                    if (manager.TryClearDialog(dialog)) action();
+                });
             }
             void Number(string caption, double? value, double[] choices, Action<AutochartGenerationOptions, double?> set, bool auto = false)
             {
@@ -512,8 +520,9 @@ namespace YARG.Settings.Metadata
             Number("Style guidance strength", current.GuidanceScale ?? (model.AutochartOptionsVersion == 1 ? (double?)2.5 : null), new[] { 1.0, 1.5, 2.0, 2.5, 3.0, 4.0, 5.0, 6.0, 7.0, 8.0 }, (next, value) => next.GuidanceScale = value, model.AutochartOptionsVersion == 2);
             if (model.SupportsNps)
                 Number("Notes per second", current.Nps, Enumerable.Range(2, 23).Select(i => i / 2.0).ToArray(), (next, value) => next.Nps = value, true);
-            Button("Timing smoothing: " + (current.TimingSmoothing ? "On" : "Off"), () =>
-                Apply(next => next.TimingSmoothing = !next.TimingSmoothing));
+            if (!importedTiming)
+                Button("Timing smoothing: " + (current.TimingSmoothing ? "On" : "Off"), () =>
+                    Apply(next => next.TimingSmoothing = !next.TimingSmoothing));
             if (model.SupportsSoloMarkers)
             {
                 Button("Solo markers: " + (current.Solos ? "On" : "Off"), () => Apply(next =>
@@ -527,7 +536,7 @@ namespace YARG.Settings.Metadata
             }
             Button("Reset Autochart options", () => { options.Autochart = null; changed(); Reopen(); });
             Button("Back", back);
-            dialog.SelectFirstListButton();
+            dialog.SelectFirstListButton(focus);
         }
     }
 

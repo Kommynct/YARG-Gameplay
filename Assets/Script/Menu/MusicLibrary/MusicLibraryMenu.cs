@@ -207,6 +207,7 @@ namespace YARG.Menu.MusicLibrary
 
             // Initialize sidebar
             _sidebar.Initialize(this, _searchField);
+            if (SearchAllowed) _searchField.InstallSourceButton(SwitchLibrarySource);
 
             // Fill in sort information
             UpdateSortInformationHeader();
@@ -423,6 +424,12 @@ namespace YARG.Menu.MusicLibrary
                 return;
             }
 
+            if (_remoteSource && MenuState == MenuState.Library)
+            {
+                SetLibraryNavigationScheme(CreateRemoteNavigation());
+                return;
+            }
+
             bool isSelectingPlaylist = MenuState == MenuState.PlaylistSelect;
             _sidebar.UpdatePlayButtonLabel(ShowPlaylist.Count > 0);
             string jumpKey = SettingsManager.Settings.NavigationJumpDistance.Value == NavigationJumpDistance.Pages
@@ -620,11 +627,7 @@ namespace YARG.Menu.MusicLibrary
         private List<ViewType> CreateNormalViewList()
         {
             if (_remoteSource) return CreateRemoteViewList();
-            var list = new List<ViewType>
-            {
-                new RemoteLibraryViewType("source", "YouTube Music", "Search videos and import generated charts", OpenRemoteLibrary)
-            };
-            _primaryHeaderIndex = 1;
+            var list = new List<ViewType>();
             _totalSongCount = 0;
             _totalStarCount = 0;
             _allVisibleSongsGold = false;
@@ -1235,8 +1238,7 @@ namespace YARG.Menu.MusicLibrary
         {
             if (_remoteSource && _remoteQueueView)
             {
-                _remoteQueueView = false;
-                RequestViewListUpdate();
+                ToggleDownloads();
                 return;
             }
             if (_searchField.IsSearching)
