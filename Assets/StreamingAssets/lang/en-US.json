@@ -1589,11 +1589,11 @@
             "FullCombo": "FULL COMBO",
             "HotStart": "HOT START",
             "NewHighScore": "NEW HIGH SCORE",
+            "WouldHaveFailed": "You would have failed!",
             "NoteStreak": "{0:N0}-NOTE STREAK",
             "PhraseStreak": "{0:N0}-PHRASE STREAK",
             "StarPowerReady": "STAR POWER READY",
-            "StrongFinish": "STRONG FINISH",
-            "WouldHaveFailed": "You would have failed!"
+            "StrongFinish": "STRONG FINISH"
         },
         "Solo": {
             "Performance": {

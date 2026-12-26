@@ -209,12 +209,11 @@ namespace YARG.Gameplay.Player
             UpdateVisuals(GameManager.VisualTime);
         }
 
-        public abstract void ShowWouldHaveFailed();
-
         protected abstract void UpdateVisuals(double visualTime);
         protected abstract void ResetVisuals();
         public abstract void Rewind(double visualTime);
         public abstract void PostRewind(double visualTime);
+        public abstract void ShowWouldHaveFailed();
 
         protected virtual void ResetDifficulty(double time)
         {
