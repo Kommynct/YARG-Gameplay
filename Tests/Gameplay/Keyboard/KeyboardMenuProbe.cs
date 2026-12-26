@@ -46,7 +46,7 @@ internal static class KeyboardMenuProbe
                 if (group.SelectedIndex != i + 1) throw new Exception("Lost or duplicated quick tap " + i);
             }
             Tap(MenuAction.Green);
-            menu.SelectSetting("General", "MenuRepeatDelay");
+            menu.SelectSetting("General", "Setting.MenuRepeatDelay.Name");
             var delay = SettingsManager.Settings.MenuRepeatDelay;
             var initial = delay.Value;
             Tap(MenuAction.Green);
