@@ -254,6 +254,7 @@ namespace YARG.Menu.MusicLibrary
             {
                 _searchField.Restore();
                 _searchField.OnSearchQueryUpdated += UpdateSearch;
+                _searchField.RemoteSubmitted += SubmitRemoteSearch;
             }
             else
             {
@@ -1193,6 +1194,7 @@ namespace YARG.Menu.MusicLibrary
             // destroyed menu when the Navigator is already gone at shutdown.
             _searchField.OnSearchQueryUpdated -= UpdateSearch;
             SettingsManager.Settings.ShowOvershell.OnChange -= OnOvershellSettingChanged;
+            _searchField.RemoteSubmitted -= SubmitRemoteSearch;
             PlayerContainer.PlayerAdded -= OnPlayerAdded;
             PlayerContainer.PlayerRemoved -= OnPlayerRemoved;
 

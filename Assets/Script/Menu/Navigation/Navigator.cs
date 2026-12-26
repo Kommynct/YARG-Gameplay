@@ -1206,6 +1206,26 @@ namespace YARG.Menu.Navigation
         // Kept for text-editing callers; controller dispatch no longer depends on text focus.
         public void PushTextInputScheme(NavigationScheme scheme) => PushSchemeImmediate(scheme);
 
+        // TMP destroys a closing dropdown asynchronously, possibly after
+        // another overlay has opened. Only remove the list's own scheme.
+        internal void RemoveScheme(NavigationScheme owner)
+        {
+            if (!_schemeStack.Contains(owner)) return;
+            if (ReferenceEquals(_schemeStack.Peek(), owner))
+            {
+                PopScheme();
+                return;
+            }
+
+            var overlays = new Stack<NavigationScheme>();
+            while (!ReferenceEquals(_schemeStack.Peek(), owner))
+                overlays.Push(_schemeStack.Pop());
+            _schemeStack.Pop();
+            while (overlays.Count > 0)
+                _schemeStack.Push(overlays.Pop());
+            owner.PopCallback?.Invoke();
+        }
+
         public void PopScheme()
         {
             StopVerticalRepeats();
