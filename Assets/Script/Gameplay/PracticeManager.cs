@@ -3,7 +3,6 @@ using System.Linq;
 using UnityEngine;
 using UnityEngine.InputSystem;
 using YARG.Input;
-using YARG.Player;
 using YARG.Core;
 using YARG.Core.Chart;
 using YARG.Core.Input;
@@ -98,8 +97,8 @@ namespace YARG.Gameplay
 
         private MenuAction? _speedKey;
 
-        // Desktop menu input stops during play. Feed only the practice arrows through
-        // normal navigation so repeats, HUD updates and profile bindings stay intact.
+        // PlayerDeviceInfo skips keyboard menu bindings even for a paired keyboard.
+        // Route practice arrows once through navigation for repeats and HUD updates.
         private void SetSpeedKey(MenuAction? key)
         {
             if (key == _speedKey) return;
@@ -111,10 +110,9 @@ namespace YARG.Gameplay
         private void Update()
         {
             var keyboard = Keyboard.current;
-            bool fallback = !GameManager.Paused && Application.isFocused && keyboard != null &&
-                !PlayerContainer.HasConnectedKeyboardProfile();
-            SetSpeedKey(fallback && keyboard.leftArrowKey.isPressed ? MenuAction.Left :
-                fallback && keyboard.rightArrowKey.isPressed ? MenuAction.Right : (MenuAction?) null);
+            bool readArrows = !GameManager.Paused && Application.isFocused && keyboard != null;
+            SetSpeedKey(readArrows && keyboard.leftArrowKey.isPressed ? MenuAction.Left :
+                readArrows && keyboard.rightArrowKey.isPressed ? MenuAction.Right : (MenuAction?) null);
 
             if (GameManager.Paused)
             {
