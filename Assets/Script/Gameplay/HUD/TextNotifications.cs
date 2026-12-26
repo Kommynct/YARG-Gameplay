@@ -65,8 +65,7 @@ namespace YARG.Gameplay.HUD
 
         private readonly TextNotificationType[] _highPriorityNotifications = {
             TextNotificationType.FullCombo,
-            TextNotificationType.StrongFinish,
-            TextNotificationType.WouldHaveFailed
+            TextNotificationType.StrongFinish
         };
 
         private Sequence _animationSequence => DOTween.Sequence(_containerRect)

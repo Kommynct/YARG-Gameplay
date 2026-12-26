@@ -10,7 +10,6 @@ using YARG.Core.Logging;
 using YARG.Input;
 using YARG.Menu.Persistent;
 using YARG.Player;
-using YARG.Settings;
 
 namespace YARG.Menu.Navigation
 {
@@ -52,6 +51,9 @@ namespace YARG.Menu.Navigation
     [DefaultExecutionOrder(-10)]
     public class Navigator : MonoSingleton<Navigator>
     {
+        private const float INPUT_REPEAT_TIME = 0.035f;
+        private const float INPUT_REPEAT_COOLDOWN = 0.5f;
+
         private static readonly HashSet<MenuAction> RepeatActions = new()
         {
             MenuAction.Up,
@@ -67,14 +69,13 @@ namespace YARG.Menu.Navigation
         {
             public readonly NavigationContext Context;
             public readonly bool IsIntercepted;
-            public double LastActionTime;
-            public int RepeatCount;
+            public double NextRepeatTime;
 
             public RepeatContext(NavigationContext context, bool isIntercepted = false)
             {
                 Context = context;
                 IsIntercepted = isIntercepted;
-                LastActionTime = Time.realtimeSinceStartupAsDouble;
+                NextRepeatTime = Time.realtimeSinceStartupAsDouble + INPUT_REPEAT_COOLDOWN;
             }
         }
 
@@ -90,6 +91,18 @@ namespace YARG.Menu.Navigation
             {
                 Context = context;
                 Tracker = tracker;
+            }
+        }
+
+        public class HoldContext
+        {
+            public readonly NavigationContext Context;
+            public float Timer;
+
+            public HoldContext(NavigationContext context)
+            {
+                Context = context;
+                Timer = INPUT_REPEAT_COOLDOWN;
             }
         }
 
@@ -112,72 +125,6 @@ namespace YARG.Menu.Navigation
         private readonly List<RepeatContext> _repeatInputs = new();
         private readonly List<NavigationHold> _holdInputs = new();
         private readonly List<NavigationContext> _interceptedPresses = new();
-        private readonly NavigationModifierState<YargPlayer> _modifier = new();
-
-        private void ClearModifiers()
-        {
-            if (_modifier.AnyHeld)
-            {
-                StopVerticalRepeats();
-                _modifier.Clear();
-                if (_schemeStack.TryPeek(out var scheme))
-                {
-                    scheme.ReleaseModifierHeldChanged?.Invoke(false);
-                }
-            }
-        }
-
-        public bool UseModifier(YargPlayer player, MenuAction action)
-        {
-            return _schemeStack.TryPeek(out var scheme) && scheme.ReleaseModifier == action &&
-                _modifier.Use(player);
-        }
-
-        public void StopVerticalRepeats() => StopVerticalRepeats(player: null, matchPlayer: false);
-
-        private void StopVerticalRepeats(YargPlayer player, bool matchPlayer = true)
-        {
-            for (int i = _repeatInputs.Count - 1; i >= 0; i--)
-            {
-                var context = _repeatInputs[i].Context;
-                if ((!matchPlayer || context.Player == player) &&
-                    context.Action is MenuAction.Up or MenuAction.Down)
-                {
-                    _repeatInputs.RemoveAt(i);
-                }
-            }
-        }
-
-        private void ProcessModifier(NavigationScheme scheme, NavigationContext context, bool pressed)
-        {
-            if (pressed)
-            {
-                bool wasHeld = _modifier.AnyHeld;
-                if (_modifier.Press(context.Player))
-                {
-                    StopVerticalRepeats(context.Player);
-                    if (!wasHeld)
-                    {
-                        scheme.ReleaseModifierHeldChanged?.Invoke(true);
-                    }
-                }
-                return;
-            }
-
-            if (_modifier.Release(context.Player, out bool used))
-            {
-                StopVerticalRepeats(context.Player);
-                if (!_modifier.AnyHeld)
-                {
-                    scheme.ReleaseModifierHeldChanged?.Invoke(false);
-                }
-
-                if (!used)
-                {
-                    scheme.InvokeHoldOffFuncs(context);
-                }
-            }
-        }
         private readonly Stack<NavigationScheme> _schemeStack = new();
 
         private void SetDisableMenuInputs(bool value)
@@ -222,7 +169,6 @@ namespace YARG.Menu.Navigation
         private void ClearTrackedInputs()
         {
             _repeatInputs.Clear();
-            ClearModifiers();
 
             for (int i = _holdInputs.Count - 1; i >= 0; i--)
             {
@@ -253,18 +199,11 @@ namespace YARG.Menu.Navigation
             }
 
             var time = Time.realtimeSinceStartupAsDouble;
-            var settings = SettingsManager.Settings;
-            for (int i = 0; i < _repeatInputs.Count; i++)
+            foreach (var repeat in _repeatInputs)
             {
-                var repeat = _repeatInputs[i];
-                var interval = MenuRepeatTiming.GetInterval(repeat.RepeatCount,
-                    settings.MenuRepeatDelay.Value, settings.MenuRepeatInterval.Value,
-                    settings.MenuRepeatAccelerationEnabled.Value ? settings.MenuRepeatAcceleration.Value : 0,
-                    settings.MenuRepeatMinimumInterval.Value);
-                if (time >= repeat.LastActionTime + interval)
+                if (time >= repeat.NextRepeatTime)
                 {
-                    repeat.LastActionTime = time;
-                    repeat.RepeatCount++;
+                    repeat.NextRepeatTime = time + INPUT_REPEAT_TIME;
                     var repeatContext = repeat.Context.AsRepeat();
                     if (repeat.IsIntercepted)
                     {
@@ -280,11 +219,7 @@ namespace YARG.Menu.Navigation
 
         private void ProcessInput(YargPlayer player, ref GameInput input)
         {
-            if (ShouldBlockInputs())
-            {
-                ClearModifiers();
-                return;
-            }
+            if (ShouldBlockInputs()) return;
 
             var action = (MenuAction) input.Action;
 
@@ -302,12 +237,6 @@ namespace YARG.Menu.Navigation
             }
 
             var context = new NavigationContext(action, player);
-
-            if (_schemeStack.TryPeek(out var scheme) && scheme.ReleaseModifier == action)
-            {
-                ProcessModifier(scheme, context, input.Button);
-                return;
-            }
 
             if (input.Button)
             {
@@ -433,9 +362,7 @@ namespace YARG.Menu.Navigation
 
         public bool IsActionHeld(MenuAction action)
         {
-            return (_schemeStack.TryPeek(out var scheme) && scheme.ReleaseModifier == action &&
-                    _modifier.AnyHeld) ||
-                _holdInputs.Any(i => i.Context.Action == action);
+            return _holdInputs.Any(i => i.Context.Action == action);
         }
 
         public void CancelHold(YargPlayer player, MenuAction action)
@@ -560,7 +487,6 @@ namespace YARG.Menu.Navigation
                 await DialogManager.Instance.WaitUntilCurrentClosed();
             }
 
-            ClearModifiers();
             _schemeStack.Push(scheme);
             UpdateHelpBar().Forget();
         }
@@ -574,7 +500,6 @@ namespace YARG.Menu.Navigation
         /// </summary>
         public void PushSchemeImmediate(NavigationScheme scheme)
         {
-            ClearModifiers();
             _schemeStack.Push(scheme);
             UpdateHelpBar().Forget();
         }
@@ -593,7 +518,6 @@ namespace YARG.Menu.Navigation
 
         public void PopScheme()
         {
-            ClearModifiers();
             if (_schemeStack.Count == 0)
             {
                 YargLogger.LogFormatWarning("Tried to pop a NavigationScheme when none were present. Stack Trace: {0}", Environment.StackTrace);
@@ -609,7 +533,6 @@ namespace YARG.Menu.Navigation
 
         public void PopAllSchemes()
         {
-            ClearModifiers();
             // Pop all one by one so we can call each callback (instead of clearing)
             while (_schemeStack.Count >= 1)
             {
