@@ -53,7 +53,7 @@ namespace YARG.Menu.Persistent
 
         private void RefreshCurrentScheme()
         {
-            if (_activeScheme != null)
+            if (_activeScheme != null && GlobalVariables.Instance != null && MusicPlayer != null)
                 SetInfoFromScheme(_activeScheme);
         }
 
