@@ -37,8 +37,6 @@ namespace YARG.Menu.ListMenu
         private TextMarquee _primaryMarquee;
         private TextMarquee _secondaryMarquee;
 
-        protected TextMeshProUGUI PrimaryTextLabel => _primaryText[0];
-
         protected bool Showing { get; private set; }
 
         protected TViewType ViewType;

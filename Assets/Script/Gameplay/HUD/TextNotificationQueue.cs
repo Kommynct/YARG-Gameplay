@@ -89,7 +89,6 @@ namespace YARG.Gameplay.HUD
         StarPowerReady,
         HotStart,
         StrongFinish,
-        VocalPhraseResult,
-        WouldHaveFailed
+        VocalPhraseResult
     }
 }
