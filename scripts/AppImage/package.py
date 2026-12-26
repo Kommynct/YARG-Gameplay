@@ -94,12 +94,17 @@ if executable != 'YARG':
 shutil.copy2(repo / 'LICENSE', notices / 'YARG-LICENSE')
 shutil.copytree(repo / 'Documentation/RemoteLibrary', notices / 'remote-library')
 shutil.copy2(repo / 'Assets/Art/UI/Icon_Stable.png', appdir / 'yarg.png')
-(appdir / 'yarg.desktop').write_text('[Desktop Entry]\nType=Application\nName=YARG Remote Library (Test)\nExec=YARG\nIcon=yarg\nCategories=Game;\nTerminal=false\n')
-run('desktop-file-validate', str(appdir / 'yarg.desktop'))
-metainfo = appdir / "usr/share/metainfo/yarg.appdata.xml"
+# AppStream validates the installed tree. AppImage also needs a launcher at the root.
+component = 'io.github.Kommynct.YARG'
+desktop = appdir / 'usr/share/applications' / f'{component}.desktop'
+desktop.parent.mkdir(parents=True, exist_ok=True)
+desktop.write_text('[Desktop Entry]\nType=Application\nName=YARG Remote Library (Test)\nExec=YARG\nIcon=yarg\nCategories=Game;\nTerminal=false\n')
+run('desktop-file-validate', str(desktop))
+(appdir / desktop.name).symlink_to(desktop.relative_to(appdir))
+metainfo = appdir / 'usr/share/metainfo' / f'{component}.appdata.xml'
 metainfo.parent.mkdir(parents=True, exist_ok=True)
 shutil.copy2(repo / "scripts/AppImage/yarg.appdata.xml", metainfo)
-run("appstreamcli", "validate", "--no-net", str(metainfo))
+run('appstreamcli', 'validate-tree', '--no-net', str(appdir))
 lock = json.loads((repo / 'scripts/AppImage/tools.lock.json').read_text())
 node_archive = download(lock['node'], staging / 'node.tar.xz')
 node_root = libdir / 'node'
