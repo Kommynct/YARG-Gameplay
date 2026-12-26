@@ -11,6 +11,12 @@ using YARG.Settings;
 
 internal static class KeyboardMenuProbe
 {
+    public static Keyboard CreateKeyboard() => (Keyboard) InputSystem.AddDevice(
+        new UnityEngine.InputSystem.Layouts.InputDeviceDescription
+        {
+            deviceClass = "Keyboard", interfaceName = "Test", product = "Menu probe keyboard"
+        });
+
     public static async UniTask Press(Keyboard keyboard, Key key)
     {
         InputSystem.QueueStateEvent(keyboard, new KeyboardState(key));
@@ -32,7 +38,7 @@ internal static class KeyboardMenuProbe
         menu.EnterSettings();
         await UniTask.NextFrame();
         var group = NavigationGroup.CurrentNavigationGroup;
-        var keyboard = InputSystem.AddDevice<Keyboard>();
+        var keyboard = CreateKeyboard();
         try
         {
             for (int i = 0; i < group.Count - 1; i++)
