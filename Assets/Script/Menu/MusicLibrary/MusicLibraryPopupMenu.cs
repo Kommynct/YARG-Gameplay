@@ -77,6 +77,17 @@ namespace YARG.Menu.MusicLibrary
             gameObject.SetActive(true);
         }
 
+        private bool _previewNeedsCentering;
+
+        // Keep every strum, but force the canvas layout only once for the
+        // final visible selection, and never after the popup changes modes.
+        private void LateUpdate()
+        {
+            if (!IsSectionPreview || !_previewNeedsCentering) return;
+            _previewNeedsCentering = false;
+            CenterSelectedItem();
+        }
+
         public void UpdateSectionPreview()
         {
             if (!IsSectionPreview || NavGroup.Count == 0)
@@ -88,7 +99,7 @@ namespace YARG.Menu.MusicLibrary
             if (NavGroup.SelectedIndex != index)
             {
                 NavGroup.SelectAt(index);
-                CenterSelectedItem();
+                _previewNeedsCentering = true;
             }
         }
 
@@ -134,6 +145,7 @@ namespace YARG.Menu.MusicLibrary
         {
             if (IsSectionPreview)
             {
+                _previewNeedsCentering = false;
                 IsSectionPreview = false;
                 NavGroup.CanBeCurrent = true;
                 _sectionPreviewCanvas.blocksRaycasts = true;
