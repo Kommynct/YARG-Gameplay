@@ -10,6 +10,7 @@ using YARG.Core.Logging;
 using YARG.Input;
 using YARG.Menu.Persistent;
 using YARG.Player;
+using YARG.Settings;
 
 namespace YARG.Menu.Navigation
 {
@@ -51,9 +52,6 @@ namespace YARG.Menu.Navigation
     [DefaultExecutionOrder(-10)]
     public class Navigator : MonoSingleton<Navigator>
     {
-        private const float INPUT_REPEAT_TIME = 0.035f;
-        private const float INPUT_REPEAT_COOLDOWN = 0.5f;
-
         private static readonly HashSet<MenuAction> RepeatActions = new()
         {
             MenuAction.Up,
@@ -69,13 +67,14 @@ namespace YARG.Menu.Navigation
         {
             public readonly NavigationContext Context;
             public readonly bool IsIntercepted;
-            public double NextRepeatTime;
+            public double LastActionTime;
+            public int RepeatCount;
 
             public RepeatContext(NavigationContext context, bool isIntercepted = false)
             {
                 Context = context;
                 IsIntercepted = isIntercepted;
-                NextRepeatTime = Time.realtimeSinceStartupAsDouble + INPUT_REPEAT_COOLDOWN;
+                LastActionTime = Time.realtimeSinceStartupAsDouble;
             }
         }
 
@@ -91,18 +90,6 @@ namespace YARG.Menu.Navigation
             {
                 Context = context;
                 Tracker = tracker;
-            }
-        }
-
-        public class HoldContext
-        {
-            public readonly NavigationContext Context;
-            public float Timer;
-
-            public HoldContext(NavigationContext context)
-            {
-                Context = context;
-                Timer = INPUT_REPEAT_COOLDOWN;
             }
         }
 
@@ -126,6 +113,7 @@ namespace YARG.Menu.Navigation
         private readonly List<NavigationHold> _holdInputs = new();
         private readonly List<NavigationContext> _interceptedPresses = new();
         private readonly NavigationModifierState<(YargPlayer, MenuAction)> _modifier = new();
+        private SelectTransitionGuard _selectTransition;
 
         private void ClearModifiers()
         {
@@ -281,12 +269,18 @@ namespace YARG.Menu.Navigation
             }
 
             var time = Time.realtimeSinceStartupAsDouble;
+            var settings = SettingsManager.Settings;
             for (int i = 0; i < _repeatInputs.Count; i++)
             {
                 var repeat = _repeatInputs[i];
-                if (time >= repeat.NextRepeatTime)
+                var interval = MenuRepeatTiming.GetInterval(repeat.RepeatCount,
+                    settings.MenuRepeatDelay.Value, settings.MenuRepeatInterval.Value,
+                    settings.MenuRepeatAccelerationEnabled.Value ? settings.MenuRepeatAcceleration.Value : 0,
+                    settings.MenuRepeatMinimumInterval.Value);
+                if (time >= repeat.LastActionTime + interval)
                 {
-                    repeat.NextRepeatTime = time + INPUT_REPEAT_TIME;
+                    repeat.LastActionTime = time;
+                    repeat.RepeatCount++;
                     var repeatContext = repeat.Context.AsRepeat();
                     if (repeat.IsIntercepted)
                     {
@@ -302,6 +296,10 @@ namespace YARG.Menu.Navigation
 
         private void ProcessInput(YargPlayer player, ref GameInput input)
         {
+            bool select = input.Action == (int) MenuAction.Select;
+            if (select && _selectTransition.Consume(input.Button, input.Time))
+                return;
+
             var modifierKey = (player, (MenuAction)input.Action);
             if (ShouldBlockInputs())
             {
@@ -345,7 +343,21 @@ namespace YARG.Menu.Navigation
 
             if (input.Button)
             {
-                StartNavigationHold(context);
+                if (select)
+                {
+                    _schemeStack.TryPeek(out var previous);
+                    _selectTransition.Begin(input.Time);
+                    StartNavigationHold(context);
+
+                    // Only a Select that changes the foreground scheme consumes the input burst.
+                    _schemeStack.TryPeek(out var current);
+                    if (ReferenceEquals(previous, current))
+                        _selectTransition.Reset();
+                }
+                else
+                {
+                    StartNavigationHold(context);
+                }
             }
             else
             {
@@ -586,7 +598,7 @@ namespace YARG.Menu.Navigation
             }
         }
 
-        public async UniTaskVoid PushScheme(NavigationScheme scheme)
+        public async UniTaskVoid PushScheme(NavigationScheme scheme, Func<bool> isCurrent = null)
         {
             // If there is a dialog open, wait for it to close before pushing the new scheme
             if (DialogManager.Instance.IsDialogShowing)
@@ -594,9 +606,29 @@ namespace YARG.Menu.Navigation
                 await DialogManager.Instance.WaitUntilCurrentClosed();
             }
 
+            // An owner may have closed or replaced its scheme while the dialog was open.
+            if (isCurrent?.Invoke() == false) return;
             ClearModifiers();
+            if (isCurrent?.Invoke() == false) return;
             _schemeStack.Push(scheme);
             UpdateHelpBar().Forget();
+        }
+
+        // Replace or remove exactly the owner's scheme, preserving any overlays above it.
+        public bool TryReplaceScheme(NavigationScheme previous, NavigationScheme replacement)
+        {
+            if (previous == null || !_schemeStack.Contains(previous)) return false;
+            if (ReferenceEquals(previous, replacement)) return true;
+
+            if (_schemeStack.TryPeek(out var top) && ReferenceEquals(top, previous))
+                ClearModifiers();
+
+            if (!NavigationSchemeStack.TryReplace(_schemeStack, previous, replacement))
+                return false;
+
+            previous.PopCallback?.Invoke();
+            UpdateHelpBar().Forget();
+            return true;
         }
 
         /// <summary>

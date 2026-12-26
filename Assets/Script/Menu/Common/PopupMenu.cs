@@ -27,6 +27,7 @@ namespace YARG.Menu.Common
         private NavigationGroup _navGroup;
 
         private ScrollRect _scrollRect;
+        private NavigationScheme _ownedNavigationScheme;
 
         public bool IsOpen => gameObject.activeSelf;
 
@@ -55,13 +56,16 @@ namespace YARG.Menu.Common
         {
             if (UsesNavigation)
             {
-                _ = Navigator.Instance.PushScheme(new NavigationScheme(new()
+                var scheme = new NavigationScheme(new()
                 {
                     NavigationScheme.Entry.NavigateUp,
                     NavigationScheme.Entry.NavigateDown,
                     NavigationScheme.Entry.NavigateSelect,
                     new NavigationScheme.Entry(MenuAction.Red, "Menu.Common.Back", Back)
-                }, AllowsMusicPlayer));
+                }, AllowsMusicPlayer);
+                _ownedNavigationScheme = scheme;
+                _ = Navigator.Instance.PushScheme(scheme,
+                    () => this != null && isActiveAndEnabled && ReferenceEquals(_ownedNavigationScheme, scheme));
             }
 
             OnOpened();
@@ -69,10 +73,10 @@ namespace YARG.Menu.Common
 
         protected virtual void OnDisable()
         {
-            if (UsesNavigation)
-            {
-                Navigator.Instance?.PopScheme();
-            }
+            var scheme = _ownedNavigationScheme;
+            _ownedNavigationScheme = null;
+            if (scheme != null && Navigator.Instance != null)
+                Navigator.Instance.TryReplaceScheme(scheme, null);
             OnClosed();
         }
 
