@@ -5,7 +5,7 @@ namespace YARG.Helpers
     [RequireComponent(typeof(Light))]
     public class WaveyLight : MonoBehaviour
     {
-        private new Light light;
+        private Light light;
         private float startIntensity = 0f;
 
         private void Awake()

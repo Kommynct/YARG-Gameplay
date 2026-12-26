@@ -8,7 +8,7 @@ namespace YARG.Helpers
         [SerializeField]
         private float fadeOutRate = 2f;
 
-        private new Light light;
+        private Light light;
         private float startIntensity = 0f;
 
         private void Awake()
