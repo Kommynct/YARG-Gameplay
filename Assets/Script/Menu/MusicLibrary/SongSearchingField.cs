@@ -6,6 +6,7 @@ using Cysharp.Threading.Tasks;
 using Nobi.UiRoundedCorners;
 using TMPro;
 using UnityEngine;
+using UnityEngine.EventSystems;
 using UnityEngine.InputSystem;
 using UnityEngine.UI;
 using YARG.Core;
@@ -409,7 +410,39 @@ namespace YARG.Menu.MusicLibrary
             _searchField.onValueChanged.RemoveListener(OnSearchFieldValueChanged);
         }
 
-        private void OnSearchFieldSubmitted(string _) => _searchField.DeactivateInputField();
+        private int _submittedFrame = -1;
+        internal event Action RemoteSubmitted;
+
+        internal bool TrySubmitRemote()
+        {
+            if (!RemoteMode) return false;
+            // TMP and menu input can observe the same submit in either order.
+            if (_submittedFrame == Time.frameCount) return true;
+            var events = EventSystem.current;
+            if (!_searchField.isFocused && (events == null ||
+                events.currentSelectedGameObject != _searchField.gameObject)) return false;
+
+            SubmitRemote();
+            return true;
+        }
+
+        private void SubmitRemote()
+        {
+            if (_submittedFrame == Time.frameCount) return;
+            _submittedFrame = Time.frameCount;
+            _searchField.DeactivateInputField();
+            var events = EventSystem.current;
+            if (events != null && !events.alreadySelecting &&
+                events.currentSelectedGameObject == _searchField.gameObject)
+                events.SetSelectedGameObject(null);
+            RemoteSubmitted?.Invoke();
+        }
+
+        private void OnSearchFieldSubmitted(string _)
+        {
+            if (RemoteMode) SubmitRemote();
+            else _searchField.DeactivateInputField();
+        }
 
         private void OnSearchFieldValueChanged(string _)
         {
