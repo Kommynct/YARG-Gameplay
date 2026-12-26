@@ -9,7 +9,7 @@
     <p>Yet Another Rhythm Game lets you play along with songs from your own library.
     This build includes remote library support and controller navigation.</p>
   </description>
-  <launchable type="desktop-id">yarg.desktop</launchable>
+  <launchable type="desktop-id">io.github.Kommynct.YARG.desktop</launchable>
   <url type="homepage">https://github.com/Kommynct/YARG-Gameplay</url>
   <categories><category>Game</category></categories>
 </component>
