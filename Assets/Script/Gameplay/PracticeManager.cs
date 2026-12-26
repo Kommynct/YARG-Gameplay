@@ -1,6 +1,9 @@
 ﻿using System;
 using System.Linq;
 using UnityEngine;
+using UnityEngine.InputSystem;
+using YARG.Input;
+using YARG.Player;
 using YARG.Core;
 using YARG.Core.Chart;
 using YARG.Core.Input;
@@ -76,6 +79,7 @@ namespace YARG.Gameplay
                 _practiceHud.GuidePitchToggleRequested -= OnGuidePitchToggleRequested;
             }
 
+            SetSpeedKey(null);
             _guidePitchManager?.Dispose();
         }
 
@@ -92,8 +96,26 @@ namespace YARG.Gameplay
             _guidePitchManager?.ToggleGuidePitch();
         }
 
+        private MenuAction? _speedKey;
+
+        // Desktop menu input stops during play. Feed only the practice arrows through
+        // normal navigation so repeats, HUD updates and profile bindings stay intact.
+        private void SetSpeedKey(MenuAction? key)
+        {
+            if (key == _speedKey) return;
+            if (_speedKey.HasValue) InputManager.OnMenuAction(_speedKey.Value, false);
+            _speedKey = key;
+            if (key.HasValue) InputManager.OnMenuAction(key.Value, true);
+        }
+
         private void Update()
         {
+            var keyboard = Keyboard.current;
+            bool fallback = !GameManager.Paused && Application.isFocused && keyboard != null &&
+                !PlayerContainer.HasConnectedKeyboardProfile();
+            SetSpeedKey(fallback && keyboard.leftArrowKey.isPressed ? MenuAction.Left :
+                fallback && keyboard.rightArrowKey.isPressed ? MenuAction.Right : (MenuAction?) null);
+
             if (GameManager.Paused)
             {
                 return;
