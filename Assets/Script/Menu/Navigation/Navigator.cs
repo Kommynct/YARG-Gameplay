@@ -252,7 +252,7 @@ namespace YARG.Menu.Navigation
         private bool _selectAllSearchText;
         private int _pendingSearchCaretDelta;
         private Key _heldDesktopDirection = Key.None;
-        private double _nextDesktopRepeat;
+        private DesktopRepeat _desktopRepeat;
 
         public static void RegisterSearchField(TMP_InputField field, Action clear, Func<bool> hasQuery)
         {
@@ -375,14 +375,10 @@ namespace YARG.Menu.Navigation
             }
 
             var time = Time.realtimeSinceStartupAsDouble;
-            var settings = SettingsManager.Settings;
             for (int i = 0; i < _repeatInputs.Count; i++)
             {
                 var repeat = _repeatInputs[i];
-                var interval = MenuRepeatTiming.GetInterval(repeat.RepeatCount,
-                    settings.MenuRepeatDelay.Value, settings.MenuRepeatInterval.Value,
-                    settings.MenuRepeatAccelerationEnabled.Value ? settings.MenuRepeatAcceleration.Value : 0,
-                    settings.MenuRepeatMinimumInterval.Value);
+                var interval = RepeatInterval(repeat.RepeatCount);
                 if (time >= repeat.LastActionTime + interval)
                 {
                     repeat.LastActionTime = time;
@@ -551,6 +547,15 @@ namespace YARG.Menu.Navigation
             return true;
         }
 
+        private static double RepeatInterval(int count)
+        {
+            var settings = SettingsManager.Settings;
+            return MenuRepeatTiming.GetInterval(count,
+                    settings.MenuRepeatDelay.Value, settings.MenuRepeatInterval.Value,
+                    settings.MenuRepeatAccelerationEnabled.Value ? settings.MenuRepeatAcceleration.Value : 0,
+                    settings.MenuRepeatMinimumInterval.Value);
+        }
+
         private void UpdateDesktopKeyboard()
         {
             UpdateDesktopKeyboardListener();
@@ -657,6 +662,10 @@ namespace YARG.Menu.Navigation
 
             if (keyboard.enterKey.wasPressedThisFrame || keyboard.numpadEnterKey.wasPressedThisFrame)
             {
+                // Finish queued type-to-search input before Green reaches the library.
+                if (search is { } pending && pending.Field == _pendingSearchFocus)
+                    ApplyPendingSearch();
+
                 if (search is { } currentSearch &&
                     currentSearch.Settings is
                     { isActiveAndEnabled: true, DesktopSearchCanActivate: false })
@@ -709,41 +718,37 @@ namespace YARG.Menu.Navigation
                 return;
             }
 
-            Key direction = Key.None;
-            MenuAction action = MenuAction.Up;
-            if (keyboard.upArrowKey.isPressed)
-            {
-                direction = Key.UpArrow;
-                action = MenuAction.Up;
-            }
-            else if (keyboard.downArrowKey.isPressed)
-            {
-                direction = Key.DownArrow;
-                action = MenuAction.Down;
-            }
-            else if (keyboard.leftArrowKey.isPressed)
-            {
-                direction = Key.LeftArrow;
-                action = MenuAction.Left;
-            }
-            else if (keyboard.rightArrowKey.isPressed)
-            {
-                direction = Key.RightArrow;
-                action = MenuAction.Right;
-            }
+            // A tap can start and finish between frames, or follow a release
+            // without an intervening frame in which the key was up.
+            var direction = keyboard.upArrowKey.wasPressedThisFrame ? Key.UpArrow :
+                keyboard.downArrowKey.wasPressedThisFrame ? Key.DownArrow :
+                keyboard.leftArrowKey.wasPressedThisFrame ? Key.LeftArrow :
+                keyboard.rightArrowKey.wasPressedThisFrame ? Key.RightArrow :
+                keyboard.upArrowKey.isPressed ? Key.UpArrow :
+                keyboard.downArrowKey.isPressed ? Key.DownArrow :
+                keyboard.leftArrowKey.isPressed ? Key.LeftArrow :
+                keyboard.rightArrowKey.isPressed ? Key.RightArrow : Key.None;
 
-            if (direction == Key.None)
+            if (direction == Key.None ||
+                (direction is Key.LeftArrow or Key.RightArrow &&
+                 search is { } caret && (caret.Field.isFocused || caret.HasQuery())))
             {
                 _heldDesktopDirection = Key.None;
                 return;
             }
 
-            bool repeat = direction == _heldDesktopDirection;
-            double now = Time.realtimeSinceStartupAsDouble;
-            if (repeat && now < _nextDesktopRepeat) return;
+            bool repeat = direction == _heldDesktopDirection && !keyboard[direction].wasPressedThisFrame;
+            if (!_desktopRepeat.Advance(repeat, Time.realtimeSinceStartupAsDouble,
+                    RepeatInterval(repeat ? _desktopRepeat.Count : 0))) return;
 
             _heldDesktopDirection = direction;
-            _nextDesktopRepeat = now + (repeat ? 0.055 : 0.38);
+            var action = direction switch
+            {
+                Key.UpArrow => MenuAction.Up,
+                Key.DownArrow => MenuAction.Down,
+                Key.LeftArrow => MenuAction.Left,
+                _ => MenuAction.Right
+            };
             InvokeDesktopMenuAction(action, repeat);
         }
 
@@ -779,7 +784,9 @@ namespace YARG.Menu.Navigation
             SetDesktopKeyboardMode(true);
         }
 
-        private void LateUpdate()
+        private void LateUpdate() => ApplyPendingSearch();
+
+        private void ApplyPendingSearch()
         {
             var field = _pendingSearchFocus;
             if (ReferenceEquals(field, null)) return;
