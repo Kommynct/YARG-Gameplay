@@ -1048,6 +1048,15 @@ namespace YARG.Menu.Navigation
                 return;
             }
 
+            // Keyboard capture owns the foreground until cancelled. Do not
+            // navigate away and bind the next key to an offscreen row.
+            if (DesktopKeyboardShortcuts.IsCapturing)
+            {
+                if (ctx.Action == MenuAction.Red)
+                    DesktopKeyboardShortcuts.CancelCapture();
+                return;
+            }
+
             // Capture the scheme this event belongs to before notifying subscribers
             var target = _schemeStack.Count > 0 ? _schemeStack.Peek() : null;
 
