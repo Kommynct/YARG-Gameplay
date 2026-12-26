@@ -59,6 +59,11 @@ namespace YARG.Menu.MusicLibrary
                 for (int i = 0; i < 32; i++)
                 {
                     Tap(i % 8 < 4 ? MenuAction.Down : MenuAction.Up);
+                    if (i == 3 && round % 5 == 0)
+                    {
+                        await UniTask.NextFrame();
+                        if (!_popupMenu.IsSectionPreview) throw new Exception("Preview lost during strum");
+                    }
                     if (SelectedIndex != (i % 8 < 4 ? i % 8 + 1 : 7 - i % 8))
                         throw new Exception("Lost section input");
                 }
