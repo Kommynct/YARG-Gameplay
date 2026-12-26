@@ -79,8 +79,13 @@ namespace YARG.Menu.Navigation
                 return false;
             }
 
-            _awaitingRelease = pressed;
-            _until = Math.Max(_until, time + QuietSeconds);
+            // Only the original release can start a new quiet interval. A stream
+            // of suppressed edges must never extend its own suppression.
+            if (_awaitingRelease && !pressed)
+            {
+                _awaitingRelease = false;
+                _until = time + QuietSeconds;
+            }
             return true;
         }
     }

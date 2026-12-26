@@ -326,6 +326,7 @@ namespace YARG.Menu.Navigation
         private void ClearTrackedInputs()
         {
             _repeatInputs.Clear();
+            _interceptedPresses.Clear();
             ClearModifiers();
 
             for (int i = _holdInputs.Count - 1; i >= 0; i--)
@@ -969,12 +970,13 @@ namespace YARG.Menu.Navigation
                 return;
             }
 
-            InvokeNavigationEvent(context);
-
+            // Register before dispatch so a transition inside the handler
+            // can cancel this repeat along with the other held directions.
             if (RepeatActions.Contains(context.Action))
             {
                 _repeatInputs.Add(new RepeatContext(context));
             }
+            InvokeNavigationEvent(context);
         }
 
         private void EndNavigationHold(NavigationContext context)
@@ -1161,6 +1163,7 @@ namespace YARG.Menu.Navigation
             if (isCurrent?.Invoke() == false) return;
             ClearModifiers();
             if (isCurrent?.Invoke() == false) return;
+            StopVerticalRepeats();
             _schemeStack.Push(scheme);
             UpdateHelpBar().Forget();
         }
@@ -1172,7 +1175,10 @@ namespace YARG.Menu.Navigation
             if (ReferenceEquals(previous, replacement)) return true;
 
             if (_schemeStack.TryPeek(out var top) && ReferenceEquals(top, previous))
+            {
+                StopVerticalRepeats();
                 ClearModifiers();
+            }
 
             if (!NavigationSchemeStack.TryReplace(_schemeStack, previous, replacement))
                 return false;
@@ -1192,6 +1198,7 @@ namespace YARG.Menu.Navigation
         public void PushSchemeImmediate(NavigationScheme scheme)
         {
             ClearModifiers();
+            StopVerticalRepeats();
             _schemeStack.Push(scheme);
             UpdateHelpBar().Forget();
         }
@@ -1201,6 +1208,7 @@ namespace YARG.Menu.Navigation
 
         public void PopScheme()
         {
+            StopVerticalRepeats();
             ClearModifiers();
             if (_schemeStack.Count == 0)
             {
