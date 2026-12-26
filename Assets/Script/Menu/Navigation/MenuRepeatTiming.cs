@@ -2,6 +2,20 @@ using System;
 
 namespace YARG.Menu.Navigation
 {
+    internal struct DesktopRepeat
+    {
+        private double _last;
+        public int Count { get; private set; }
+
+        public bool Advance(bool repeat, double now, double interval)
+        {
+            if (repeat && now < _last + interval) return false;
+            Count = repeat ? Count + 1 : 0;
+            _last = now;
+            return true;
+        }
+    }
+
     internal static class MenuRepeatTiming
     {
         public static double GetInterval(int repeatCount, float delay, float interval, float acceleration, float minimum)
