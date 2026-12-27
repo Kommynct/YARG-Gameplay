@@ -145,7 +145,7 @@ namespace YARG.Input.Devices
         private static string OnFindLayoutForDevice(ref InputDeviceDescription description, string matchedLayout,
             InputDeviceExecuteCommandDelegate executeCommandDelegate)
         {
-            if (description.interfaceName != kLinuxInterface)
+            if (description.interfaceName != kLinuxInterface || string.IsNullOrEmpty(description.product))
                 return null;
 
             if (!s_LayoutsByProduct.TryGetValue(description.product, out var layoutName))
@@ -167,7 +167,8 @@ namespace YARG.Input.Devices
             var devices = new List<InputDevice>(InputSystem.devices);
             foreach (var device in devices)
             {
-                if (!s_LayoutsByProduct.TryGetValue(device.description.product, out var layoutName))
+                if (string.IsNullOrEmpty(device.description.product) ||
+                    !s_LayoutsByProduct.TryGetValue(device.description.product, out var layoutName))
                     continue;
 
                 bool recreate = device.layout != layoutName;
