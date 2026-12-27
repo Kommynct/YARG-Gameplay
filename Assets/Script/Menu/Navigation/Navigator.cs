@@ -526,6 +526,8 @@ namespace YARG.Menu.Navigation
                 ? library : null;
         }
 
+        private Func<DesktopShortcutAction, bool> _invokeDesktopShortcut;
+
         private bool InvokeDesktopShortcut(DesktopShortcutAction action)
         {
             if (action == DesktopShortcutAction.FocusSearch)
@@ -588,7 +590,9 @@ namespace YARG.Menu.Navigation
             bool alt = keyboard.altKey.isPressed;
             bool meta = keyboard.leftMetaKey.isPressed || keyboard.rightMetaKey.isPressed;
 
-            if (!gameplayPause && ctrl && !alt && !meta && !EditingOtherTextField() &&
+            if (EditingOtherTextField()) return;
+
+            if (!gameplayPause && ctrl && !alt && !meta &&
                 keyboard.vKey.wasPressedThisFrame && search is { } pasteSearch &&
                 !pasteSearch.Field.isFocused)
             {
@@ -603,11 +607,9 @@ namespace YARG.Menu.Navigation
                 return;
             }
 
-            if (EditingOtherTextField())
-                return;
-
             if (!gameplayPause && DesktopKeyboardShortcuts.ProcessShortcuts(keyboard,
-                search?.HasQuery() ?? false, search?.Field.isFocused ?? false, search != null, InvokeDesktopShortcut))
+                search?.HasQuery() ?? false, search?.Field.isFocused ?? false, search != null,
+                _invokeDesktopShortcut ??= InvokeDesktopShortcut))
                 return;
 
             if (search is { } editingSearch && editingSearch.HasQuery() &&
