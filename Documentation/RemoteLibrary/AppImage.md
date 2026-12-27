@@ -28,6 +28,22 @@ Download/extract the artifact, check `sha256sum -c SHA256SUMS`, make the AppImag
 
 AppImage launches use Unity's native Wayland backend in a Wayland session. If XWayland is needed for troubleshooting, launch with `SDL_VIDEODRIVER=x11`.
 
+## Private audio checks on Linux
+
+The Linux packaging check starts an isolated PulseAudio server with a null
+sink. Its `scripts/AppImage/private-pulse.conf` routes both `pcm.default`
+and `ctl.default` to that server and sink. A PCM-only profile permits playback
+but leaves BASS without the default ALSA mixer during device enumeration.
+The regression opens playback, attaches the mixer and verifies that it exposes
+controls. It never changes a mixer level. Normal launches use the desktop's
+audio routing.
+
+For a local check with PulseAudio, pactl and ALSA PulseAudio plugins installed,
+run `python3 scripts/AppImage/test-mixer.py libasound.so.2`. Use the ALSA
+library matching the local plugins. For a separate headless player smoke test,
+use this profile with `ALSA_CONFIG_PATH`, `PULSE_SERVER` and `PULSE_SINK` set
+in the test process only.
+
 ## Santroller input on Linux
 
 The Linux build embeds the checksum-verified HIDrogen 0.5.3 package with
