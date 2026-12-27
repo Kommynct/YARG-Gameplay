@@ -2904,8 +2904,8 @@
                 "Description": "Il tempo in secondi prima di un testo imminente che apparirà sullo schermo. Il prossimo testo apparirà sempre se il tempo tra il testo corrente e quello imminente è più piccolo di questo valore."
             },
             "WaitForSongVideo": {
-                "Name": "Attendi Video dei Brani Durante La Ricerca",
-                "Description": "Aspetta per la fine di uno specifico video del brano quando si riavvia/cambia la sezione durante la pratica o durante la ricerca di un replay."
+                "Name": "Attesa dei Video dei Brani Durante La Ricerca",
+                "Description": "Attende fino a cinque secondi se il video deve iniziare insieme al brano. Attende anche la sincronizzazione del video quando riavvii o cambi sezione in modalità pratica o ti sposti in un replay."
             },
             "AllowRemoteContent": {
                 "Name": "Consenti Contenuto Remoto",

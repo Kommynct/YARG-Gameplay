@@ -4,6 +4,8 @@ on:
     branches: [fix/video-startup-dev, combined]
     paths:
       - 'Assets/Script/Gameplay/BackgroundVideoController.cs'
+      - 'Assets/Script/Gameplay/BackgroundManager.cs'
+      - 'Assets/Script/Gameplay/GameManager.cs'
       - 'Assets/Script/Gameplay/YargVideoPlayer.cs'
       - 'Assets/Script/Gameplay/Vlc*.cs'
       - 'Tests/Gameplay/VideoSeek/**'
