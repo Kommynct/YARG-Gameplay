@@ -478,7 +478,7 @@ namespace YARG.Gameplay
             if (_videoPlayer.usingVlc)
                 _videoPlayer.playbackSpeed = 1f;
 
-            _videoPlayer.Seek(target, completionTimeoutSeconds);
+            _videoPlayer.Seek(target, completionTimeoutSeconds, waitForProgress: ParksForRate);
         }
 
         // Play must come first (rule 1).
