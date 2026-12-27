@@ -205,6 +205,8 @@ namespace YARG.Audio.BASS
             return removed;
         }
 
+        private const int IntroSamples = 8192;
+
         // One source may represent several stems in a multichannel file. Analyze the
         // unprocessed source once, before the playback mixer starts pulling samples.
         internal (double Onset, double TrailingStart) AnalyzeSilence()
@@ -213,7 +215,10 @@ namespace YARG.Audio.BASS
             var sources = new HashSet<int>();
             double earliest = introLimit;
             double latest = 0;
-            var samples = ArrayPool<float>.Shared.Rent(65536);
+            // Keep the frequent forward reads small. Passing a suffix-sized
+            // array to every native onset read costs more on Unity Mono.
+            var intro = ArrayPool<float>.Shared.Rent(IntroSamples);
+            var outro = ArrayPool<float>.Shared.Rent(65536);
             try
             {
                 foreach (var stem in _stemDatas)
@@ -225,12 +230,12 @@ namespace YARG.Audio.BASS
                     // disables only that skip, not the other end of the song.
                     if (earliest > 0)
                     {
-                        earliest = TryFindSourceOnset(handle, samples, earliest, out double onset)
+                        earliest = TryFindSourceOnset(handle, intro, earliest, out double onset)
                             ? Math.Min(earliest, onset) : double.NaN;
                     }
                     if (!double.IsNaN(latest))
                     {
-                        latest = TryFindSourceTrailingSilence(handle, samples, latest, out double start)
+                        latest = TryFindSourceTrailingSilence(handle, outro, latest, out double start)
                             ? Math.Max(latest, start) : double.NaN;
                     }
                 }
@@ -238,7 +243,8 @@ namespace YARG.Audio.BASS
             }
             finally
             {
-                ArrayPool<float>.Shared.Return(samples);
+                ArrayPool<float>.Shared.Return(outro);
+                ArrayPool<float>.Shared.Return(intro);
             }
         }
 
@@ -247,14 +253,13 @@ namespace YARG.Audio.BASS
             onset = double.PositiveInfinity;
             var info = Bass.ChannelGetInfo(handle);
             // Preserve the original analysis window for high-rate multichannel stems.
-            const int introSamples = 8192;
-            if (info.Channels <= 0 || info.Frequency <= 0 || info.Channels > introSamples)
+            if (info.Channels <= 0 || info.Frequency <= 0 || info.Channels > IntroSamples)
             {
                 return false;
             }
 
             int stride = info.Channels;
-            int framesPerBlock = Math.Min(introSamples / stride, Math.Max(1, info.Frequency / 20));
+            int framesPerBlock = Math.Min(IntroSamples / stride, Math.Max(1, info.Frequency / 20));
             int blockSize = framesPerBlock * stride;
             long sampleLimit = (long) Math.Ceiling(limit * info.Frequency) * stride;
             long originalPosition = Bass.ChannelGetPosition(handle);
