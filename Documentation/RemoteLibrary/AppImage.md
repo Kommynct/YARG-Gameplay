@@ -30,6 +30,13 @@ AppImage launches use Unity's native Wayland backend in a Wayland session. If XW
 
 ## Santroller input on Linux
 
+The Linux build embeds the checksum-verified HIDrogen 0.5.3 package with
+a discovery patch. Each scan reads the public report descriptor from sysfs
+once per hidraw path. HIDrogen applies its normal Unity usage checks before
+opening a supported controller for input. It falls back to the original
+descriptor ioctl when sysfs cannot supply the metadata. The build also keeps
+the optional USB verbose log body under the same conditional as its case label.
+
 If the USB Santroller `1209:2882` appears in YARG but frets and strums do not register, check whether the active desktop user can open its `/dev/hidraw*` device. An `EACCES` message from HIDrogen can indicate missing host permissions. The build artifact includes `65-santroller-hidraw.rules`, which grants access to that controller only for the active local seat.
 
 On most Linux distributions, install the rule from the extracted artifact, reload udev, then reconnect the controller and restart YARG.
