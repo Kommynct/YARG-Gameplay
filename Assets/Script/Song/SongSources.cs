@@ -2,7 +2,6 @@
 using System.Collections.Generic;
 using System.Diagnostics.CodeAnalysis;
 using System.IO;
-using System.IO.Compression;
 using Cysharp.Threading.Tasks;
 using Newtonsoft.Json;
 using Newtonsoft.Json.Linq;
@@ -113,7 +112,7 @@ namespace YARG.Song
             }
         }
 
-        public const string SOURCE_REPO_FOLDER = "OpenSource-master";
+        public const string SOURCE_REPO_FOLDER = SongSourcePack.Repository;
 #if UNITY_EDITOR
         // The editor does not track the contents of folders that end in ~,
         // so use this to prevent Unity from stalling due to importing freshly-downloaded sources
@@ -123,17 +122,8 @@ namespace YARG.Song
 #endif
         public static readonly string CustomSourcesFolder = Path.Combine(CustomContentManager.CustomizationDirectory, "icons");
 
-        private static readonly string[] SourceTypes =
-        {
-            "base", "extra"
-        };
-
-        private static readonly string[] SourceRoots =
-        {
-            CustomSourcesFolder, // Prioritize user-supplied sources
-            Path.Combine(SourcesFolder, SOURCE_REPO_FOLDER, "base", "icons"),
-            Path.Combine(SourcesFolder, SOURCE_REPO_FOLDER, "extra", "icons"),
-        };
+        private static readonly string CacheFolder = Path.Combine(PathHelper.PersistentDataPath, "song-sources");
+        private static string[] SourceRoots;
 
         private const string SOURCE_COMMIT_URL =
             "https://api.github.com/repos/YARC-Official/OpenSource/commits?per_page=1";
@@ -220,8 +210,8 @@ namespace YARG.Song
             }
 
             // If up to date, finish
-            var repoDir = Path.Combine(SourcesFolder, SOURCE_REPO_FOLDER);
-            if (newestVersion == currentVersion && Directory.Exists(repoDir))
+            var repoDir = Path.Combine(CacheFolder, SOURCE_REPO_FOLDER);
+            if (newestVersion == currentVersion && SongSourcePack.IsComplete(repoDir))
             {
                 return;
             }
@@ -286,6 +276,10 @@ namespace YARG.Song
 
         private static void ReadSources()
         {
+            string root = SongSourcePack.SelectRoot(Path.Combine(SourcesFolder, SOURCE_REPO_FOLDER),
+                Path.Combine(CacheFolder, SOURCE_REPO_FOLDER));
+            SourceRoots = SongSourcePack.IconRoots(CustomSourcesFolder, root);
+
             // Read custom sources - they are read first so user replacements are prioritized
             // Create the folder if it doesn't exist
             Directory.CreateDirectory(CustomSourcesFolder);
@@ -299,12 +293,11 @@ namespace YARG.Song
             }
 
             // Read regular sources
-            foreach (var index in SourceTypes)
+            foreach (var index in SongSourcePack.IndexTypes(root))
             {
                 try
                 {
-                    var indexPath = Path.Combine(SourcesFolder, SOURCE_REPO_FOLDER, index, "index.json");
-                    ReadIndexPath(indexPath);
+                    ReadIndexPath(SongSourcePack.IndexPath(root, index));
                 }
                 catch (Exception e)
                 {
