@@ -1,0 +1,25 @@
+--- a/HIDrogen/Backends/HID/HidApiBackend.cs
++++ b/HIDrogen/Backends/HID/HidApiBackend.cs
+@@ -133,0 +134 @@
++            var scan = new LinuxHidDiscovery();
+@@ -136,2 +137,2 @@
+-                if (!m_DevicesByPath.ContainsKey(info.path) &&
+-                    MakeDeviceDescription(info, out var description, out var descriptor, out int inputPrependCount))
++                if (!m_DevicesByPath.ContainsKey(info.path) && scan.FirstVisit(info.path) &&
++                    MakeDeviceDescription(info, scan, out var description, out var descriptor, out int inputPrependCount))
+@@ -166 +167 @@
+-            in hid_device_info info,
++            in hid_device_info info, LinuxHidDiscovery scan,
+@@ -177 +178,2 @@
+-            if (!PlatformGetDescriptor(info.path, out var descriptorBytes))
++            byte[] descriptorBytes = scan.ReadDescriptor(info.path, Imports.Linux.HidRaw.HID_MAX_DESCRIPTOR_SIZE);
++            if (descriptorBytes == null && !PlatformGetDescriptor(info.path, out descriptorBytes))
+@@ -179 +181 @@
+-                Logging.InteropError("Error getting descriptor");
++                Logging.InteropError($"Error getting descriptor for {info.path} ({info.vendorId:X4}:{info.productId:X4})");
+--- a/HIDrogen/Backends/USB/USBBackend.cs
++++ b/HIDrogen/Backends/USB/USBBackend.cs
+@@ -261 +260,0 @@
+-#endif
+@@ -265,0 +265 @@
++#endif
