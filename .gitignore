@@ -43,6 +43,9 @@ ExportedObj/
 .consulo/
 *.csproj
 !/Native/YargAudio/tests/GainIntegration/GainIntegration.csproj
+!/Tests/Gameplay/VideoSeek/VideoSeek.Tests.csproj
+/Tests/Gameplay/VideoSeek/[Bb]in/
+/Tests/Gameplay/VideoSeek/[Oo]bj/
 /Native/YargAudio/tests/GainIntegration/[Bb]in/
 /Native/YargAudio/tests/GainIntegration/[Oo]bj/
 /scripts/NativeBuild/[Bb]in/

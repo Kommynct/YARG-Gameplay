@@ -190,13 +190,16 @@ public class YargVideoPlayer : MonoBehaviour
     /// <paramref name="completionTimeoutSeconds"/> passes (on Unity, counted from its own
     /// seekCompleted). A caller holding the song on the seek needs the short default; one that
     /// only acts on the landing can wait longer.
+    /// Set <paramref name="waitForProgress"/> before restoring a non-unit VLC rate.
+    /// The first picture after a seek can be displayed before the clock starts.
     /// </summary>
-    public void Seek(double target, float completionTimeoutSeconds = SEEK_TIMEOUT_SECONDS)
+    public void Seek(double target, float completionTimeoutSeconds = SEEK_TIMEOUT_SECONDS,
+        bool waitForProgress = false)
     {
 #if VLC_SUPPORTED
         if (usingVlc)
         {
-            _timeWatch.BeginSeek(target, completionTimeoutSeconds);
+            _timeWatch.BeginSeek(target, completionTimeoutSeconds, waitForProgress);
 
             // fast: false seeks to the requested timestamp rather than the preceding keyframe,
             // which can be seconds out on a long-GOP video. SeekTo returns false when there's
@@ -385,7 +388,15 @@ public class YargVideoPlayer : MonoBehaviour
     {
         try
         {
-            await _vlcPlayer.OpenAsync(_url, VLC_MEDIA_OPTIONS);
+            if (Application.platform is RuntimePlatform.LinuxPlayer or RuntimePlatform.LinuxEditor)
+            {
+                // Local playback needs no metadata parsing. Avoid blocking startup on the parser.
+                _vlcPlayer.Open(_url, VLC_MEDIA_OPTIONS);
+            }
+            else
+            {
+                await _vlcPlayer.OpenAsync(_url, VLC_MEDIA_OPTIONS);
+            }
         }
         catch (Exception ex)
         {
