@@ -131,6 +131,12 @@ run('g++', '-std=c++11', '-O2', '-fPIC', '-shared', '-D__LINUX_ALSA__', '-pthrea
     '-Wl,-z,defs', '-o', midi_plugin, 'RtMidi.cpp', 'rtmidi_c.cpp', '-lasound', cwd=midi_source)
 (appdir / 'usr/share/yarg-midi.conf').write_text('seq.?default { type hw }\n')
 
+hidrogen = repo / 'Packages/com.thenathannator.hidrogen'
+hidrogen_archive = repo / 'work/hidrogen-source.tar.gz'
+if sha256(hidrogen_archive) != lock['hidrogen-source']['sha256']:
+    raise RuntimeError('The staged HIDrogen source archive does not match the lock.')
+shutil.copy2(hidrogen / 'LICENSE.md', notices / 'HIDrogen-LICENSE.md')
+
 node_archive = download(lock['node'], staging / 'node.tar.xz')
 node_root = libdir / 'node'
 node_root.mkdir()
@@ -224,12 +230,12 @@ for soname in ['libhidapi-hidraw.so.0', 'libusb-1.0.so.0']:
         if not unity_usb.is_file():
             raise RuntimeError('Expected the actual player libusb plugin before ABI normalization.')
         shutil.copy2(pathlib.Path(candidates[0]).resolve(), unity_usb)
-        interop_files = list(repo.glob('Library/PackageCache/com.thenathannator.hidrogen*/HIDrogen/Imports/libusb.cs'))
-        if len(interop_files) != 1:
+        interop_file = hidrogen / 'HIDrogen/Imports/libusb.cs'
+        if not interop_file.is_file():
             raise RuntimeError('Cannot verify actual compiled HIDrogen libusb imports.')
         native_usb = ctypes.CDLL(candidates[0])
         required_imports = set()
-        for attributes, declaration in re.findall(r'\[DllImport\((.*?)\)\](.*?);', interop_files[0].read_text(), re.S):
+        for attributes, declaration in re.findall(r'\[DllImport\((.*?)\)\](.*?);', interop_file.read_text(), re.S):
             match = re.search(r'EntryPoint\s*=\s*"(\w+)"', attributes)
             if not match:
                 match = re.search(r'extern\s+(?:unsafe\s+)?\S+\s+(\w+)\s*\(', declaration)
@@ -345,11 +351,13 @@ exec ./YARG "$@"
 (appdir / 'AppRun').chmod(0o755)
 (bindir / 'YARG').symlink_to('../../AppRun')
 run('python3', repo / 'scripts/AppImage/test-midi.py', appdir)
+run('python3', repo / 'scripts/AppImage/test-mixer.py', libdir / 'libasound.so.2')
 
 # Ship preferred source alongside the binary artifact for redistributed distro
 # libraries/tools. Never replace a required source archive with a URL-only offer.
 source_root = staging / 'corresponding-source'
 source_root.mkdir()
+shutil.copy2(hidrogen_archive, source_root / hidrogen_archive.name)
 shutil.move(midi_archive, source_root / midi_archive.name)
 for name in ['vlc-unity-source', 'libvlcsharp-source']:
     source_file = download(lock[name], source_root / (name + '.tar.gz'))

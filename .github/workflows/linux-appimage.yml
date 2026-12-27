@@ -8,6 +8,7 @@ on:
       - '.github/workflows/linux-appimage.yml'
       - '.github/workflows/linux-vlc-runtime.yml'
       - 'scripts/AppImage/**'
+      - 'Tests/HidDiscovery/**'
 permissions:
   contents: read
 concurrency:
@@ -72,7 +73,7 @@ jobs:
       - name: Install packaging and Linux playback dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y g++ libasound2-dev ffmpeg libhidapi-hidraw0 libusb-1.0-0 libegl1 desktop-file-utils appstream zstd python3
+          sudo apt-get install -y g++ libasound2-dev libasound2-plugins pulseaudio pulseaudio-utils ffmpeg libhidapi-hidraw0 libusb-1.0-0 libegl1 desktop-file-utils appstream zstd python3
           grep '^deb ' /etc/apt/sources.list | sed 's/^deb /deb-src /' | sudo tee /etc/apt/sources.list.d/yarg-sources.list > /dev/null
           sudo apt-get update
       - name: Download the actual pinned VLC 4 runtime
@@ -137,6 +138,8 @@ jobs:
           restore-keys: Unity-Linux-6000.3.5f2-
       - name: Prepare exact Unity editor with the project's native import tools
         run: docker build --tag yarg-unity-linux-ci:local --file scripts/AppImage/Unity.Dockerfile scripts/AppImage
+      - name: Prepare Linux HID discovery from locked HIDrogen sources
+        run: bash scripts/AppImage/prepare-hidrogen.sh
       - name: Skip MIDI device discovery in the headless build editor
         run: bash scripts/AppImage/prepare-minis.sh
       - name: Compile the real YARG Linux player
@@ -166,6 +169,8 @@ jobs:
         with:
           path: Library
           key: ${{ steps.library-cache.outputs.cache-primary-key }}
+      - name: Test the built HIDrogen discovery code
+        run: dotnet run --configuration Release --project Tests/HidDiscovery -- build/StandaloneLinux64/YARG_Data/Managed/HIDrogen.dll
       - name: Package built player, helpers, playback libraries and matching source
         run: |
           sudo chown -R "$(id -u):$(id -g)" build
