@@ -444,11 +444,11 @@ namespace YARG.Menu.MusicLibrary
                 metadata = metadata.Length == 0 ? duration : metadata + " · " + duration;
             var action = job?.Stage switch
             {
-                null => "Import song",
-                ImportStage.Completed => "Play song",
-                ImportStage.Failed => "View import error",
-                ImportStage.Cancelled or ImportStage.Interrupted => "Retry import",
-                _ => "Import details"
+                null => "Menu.MusicLibrary.ImportSong",
+                ImportStage.Completed => "Menu.MusicLibrary.Play",
+                ImportStage.Failed => "Menu.MusicLibrary.ViewImportError",
+                ImportStage.Cancelled or ImportStage.Interrupted => "Menu.MusicLibrary.RetryImport",
+                _ => "Menu.MusicLibrary.ImportDetails"
             };
             var song = job?.Stage == ImportStage.Completed ? FindRemoteSong(job.SongDirectory) : null;
             return new RemoteLibraryViewType(track.Identity, job?.Stage == ImportStage.Completed ? "[AI] " + track.Title : track.Title, metadata,
