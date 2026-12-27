@@ -131,6 +131,15 @@ namespace YARG.Gameplay
         private bool ParksForRate => _followsSong && _videoPlayer.usingVlc &&
             !Mathf.Approximately(_gameManager.SongSpeed, 1f);
 
+        // On Linux a parked VLC picture can resume from an earlier clock
+        // after a pause. At normal speed the existing start seek is enough.
+        private bool SeekOnResume =>
+#if UNITY_STANDALONE_LINUX || UNITY_EDITOR_LINUX
+            _videoPlayer.usingVlc && !ParksForRate;
+#else
+            false;
+#endif
+
         public void Update()
         {
             // Before the early returns below: whatever the player is doing, this is consumed on
@@ -192,7 +201,10 @@ namespace YARG.Gameplay
 
         private bool TryStartVideo(double time)
         {
-            if (time < 0.0 || !_prepared)
+            // A skipped intro can already have positive song time while the
+            // highways enter. Only release a song video once its clock runs.
+            if (time < 0.0 || !_prepared || (_followsSong && !_gameManager.Started) ||
+                _parkState == ParkState.Seeking)
                 return false;
 
             if (_followsSong && VideoTargetFor(time) < 0.0)
@@ -256,8 +268,14 @@ namespace YARG.Gameplay
                 // Clamped: a negative start time delays the start rather than naming a position
                 // before the file begins. Unity's player freezes on its first frame if seeked
                 // by only a few milliseconds right after preparing, so it isn't seeked to 0.
-                double startTarget = Math.Max(VideoTargetFor(0.0), 0.0);
-                if (player.usingVlc || startTarget > 0.0)
+                // At non-unit speed, park on the actual starting picture.
+                // Pausing immediately after a seek can leave the old picture
+                // in the watch even when the reported clock has advanced.
+                double startTime = ParksForRate ? Math.Max(0, _gameManager.GetVideoPlaybackTime()) : 0;
+                double startTarget = Math.Max(VideoTargetFor(startTime), 0.0);
+                if (ParksForRate && IsWithinVideo(startTarget))
+                    BeginPark(startTarget, releaseOnLanding: false);
+                else if (!SeekOnResume && (player.usingVlc || startTarget > 0.0))
                     SeekVideo(startTarget);
                 if (!player.usingVlc)
                     player.playbackSpeed = _gameManager.SongSpeed;
@@ -291,9 +309,9 @@ namespace YARG.Gameplay
                 player.isLooping = true;
             }
 
-            // The player arrives here still playing, which is the only reason the seek above
-            // lands (rule 1). Pause now, or it runs ahead of its mark until the start.
-            SetVideoPlaying(false);
+            // A pending park pauses itself when the seek lands.
+            if (_parkState != ParkState.Seeking)
+                SetVideoPlaying(false);
             _prepared = true;
         }
 
@@ -499,6 +517,13 @@ namespace YARG.Gameplay
             if (!IsWithinVideo(target))
                 return;
 
+            if (SeekOnResume)
+            {
+                CancelPark();
+                SeekWhilePlaying(target);
+                return;
+            }
+
             if (_parkState == ParkState.Parked &&
                 Math.Abs(_videoPlayer.resumePictureTime - target) < PARK_MAX_MISMATCH_SECONDS)
             {
@@ -607,7 +632,7 @@ namespace YARG.Gameplay
             {
                 CancelPark();
 
-                if (parkAtPlaybackTime.HasValue && _videoPlayer.usingVlc && IsRealignable)
+                if (parkAtPlaybackTime.HasValue && _videoPlayer.usingVlc && !SeekOnResume && IsRealignable)
                 {
                     double target = VideoTargetFor(parkAtPlaybackTime.Value);
                     if (IsWithinVideo(target))
