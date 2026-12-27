@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Runtime.CompilerServices;
 
 namespace YARG.Menu.Navigation
 {
@@ -51,7 +52,18 @@ namespace YARG.Menu.Navigation
         }
     }
 
-    internal struct SelectTransitionGuard
+    // Keep transition chatter local to the player who changed the scheme.
+    // Unpaired menu input has no player, and disconnected players must not be retained.
+    internal sealed class SelectTransitions<TPlayer> where TPlayer : class
+    {
+        private readonly ConditionalWeakTable<TPlayer, SelectTransitionGuard> _players = new();
+        private readonly SelectTransitionGuard _unpaired = new();
+
+        public SelectTransitionGuard For(TPlayer player) =>
+            player == null ? _unpaired : _players.GetOrCreateValue(player);
+    }
+
+    internal sealed class SelectTransitionGuard
     {
         internal const double QuietSeconds = 0.12;
 
@@ -66,7 +78,7 @@ namespace YARG.Menu.Navigation
             _until = time + QuietSeconds;
         }
 
-        public void Reset() => this = default;
+        public void Reset() => _active = false;
 
         public bool Consume(bool pressed, double time)
         {
