@@ -351,6 +351,7 @@ exec ./YARG "$@"
 (appdir / 'AppRun').chmod(0o755)
 (bindir / 'YARG').symlink_to('../../AppRun')
 run('python3', repo / 'scripts/AppImage/test-midi.py', appdir)
+run('python3', repo / 'scripts/AppImage/test-mixer.py', libdir / 'libasound.so.2')
 
 # Ship preferred source alongside the binary artifact for redistributed distro
 # libraries/tools. Never replace a required source archive with a URL-only offer.
