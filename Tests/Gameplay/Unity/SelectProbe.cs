@@ -56,7 +56,11 @@ namespace YARG.Menu.MusicLibrary
             {
                 devices.AddSessionController(first);
                 devices.AddSessionController(second);
+                InputManager.OnMenuAction(MenuAction.Green, true);
                 await Report(first, true);
+                InputManager.OnMenuAction(MenuAction.Green, false);
+                if (!_popupMenu.IsOpen)
+                    throw new Exception("Green release confirmed the newly opened popup");
                 player.DisableInputs();
                 await Report(first, false);
                 player.EnableInputs();

@@ -90,6 +90,7 @@ namespace YARG.Menu.Navigation
         {
             public readonly NavigationContext Context;
             public readonly HoldTracker Tracker;
+            public bool LostOwner;
 
             public NavigationHold(NavigationContext context, HoldTracker tracker)
             {
@@ -993,6 +994,7 @@ namespace YARG.Menu.Navigation
                 _holdInputs.RemoveAt(holdIndex);
                 releasedHold.Tracker.StopHolding();
                 releasedHold.Tracker.ClearEvents();
+                if (releasedHold.LostOwner) return;
             }
 
             // Remove matching repeat inputs
@@ -1167,6 +1169,19 @@ namespace YARG.Menu.Navigation
             }
         }
 
+        private void LeaveForegroundScheme()
+        {
+            // A pending tap (e.g. Green when Select opens More Options) must
+            // never confirm the next menu. Keep its release paired, even if
+            // the old scheme returns before then. Tick may be iterating here.
+            foreach (var hold in _holdInputs)
+            {
+                hold.LostOwner = true;
+                hold.Tracker.Cancel();
+            }
+            ClearModifiers();
+        }
+
         public async UniTaskVoid PushScheme(NavigationScheme scheme, Func<bool> isCurrent = null)
         {
             // If there is a dialog open, wait for it to close before pushing the new scheme
@@ -1177,7 +1192,7 @@ namespace YARG.Menu.Navigation
 
             // An owner may have closed or replaced its scheme while the dialog was open.
             if (isCurrent?.Invoke() == false) return;
-            ClearModifiers();
+            LeaveForegroundScheme();
             if (isCurrent?.Invoke() == false) return;
             StopVerticalRepeats();
             _schemeStack.Push(scheme);
@@ -1193,7 +1208,7 @@ namespace YARG.Menu.Navigation
             if (_schemeStack.TryPeek(out var top) && ReferenceEquals(top, previous))
             {
                 StopVerticalRepeats();
-                ClearModifiers();
+                LeaveForegroundScheme();
             }
 
             if (!NavigationSchemeStack.TryReplace(_schemeStack, previous, replacement))
@@ -1213,7 +1228,7 @@ namespace YARG.Menu.Navigation
         /// </summary>
         public void PushSchemeImmediate(NavigationScheme scheme)
         {
-            ClearModifiers();
+            LeaveForegroundScheme();
             StopVerticalRepeats();
             _schemeStack.Push(scheme);
             UpdateHelpBar().Forget();
@@ -1233,7 +1248,7 @@ namespace YARG.Menu.Navigation
         public void PopScheme()
         {
             StopVerticalRepeats();
-            ClearModifiers();
+            LeaveForegroundScheme();
             if (_schemeStack.Count == 0)
             {
                 YargLogger.LogFormatWarning("Tried to pop a NavigationScheme when none were present. Stack Trace: {0}", Environment.StackTrace);
@@ -1249,7 +1264,7 @@ namespace YARG.Menu.Navigation
 
         public void PopAllSchemes()
         {
-            ClearModifiers();
+            LeaveForegroundScheme();
             // Pop all one by one so we can call each callback (instead of clearing)
             while (_schemeStack.Count >= 1)
             {
