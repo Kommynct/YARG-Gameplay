@@ -41,9 +41,19 @@ Check(routed.ConsumeCancelled(("guitar", 4), false), "first controller release")
 Check(routed.ConsumeCancelled(("bass", 4), true), "second controller still suppressed");
 Check(routed.ConsumeCancelled(("bass", 4), false), "second controller release");
 
-var selectTransition = new SelectTransitionGuard();
+var transitions = new SelectTransitions<object>();
+var guitar = new object();
+var otherGuitar = new object();
+var selectTransition = transitions.For(guitar);
 Check(!selectTransition.Consume(true, 1), "normal Select press is immediate");
 selectTransition.Begin(1);
+Check(!transitions.For(otherGuitar).Consume(true, 1.01), "second player can act during a transition");
+Check(!transitions.For(null).Consume(true, 1.01), "unpaired input is independent of both guitars");
+transitions.For(otherGuitar).Begin(1.01);
+transitions.For(null).Begin(1.02);
+Check(transitions.For(otherGuitar).Consume(false, 1.03) && transitions.For(null).Consume(false, 1.03),
+    "overlapping player and unpaired releases are tracked independently");
+Check(transitions.For(guitar).Consume(true, 1.04), "another player's transition did not clear the original guard");
 Check(selectTransition.Consume(true, 1), "duplicate Select press cannot enter destination scheme");
 Check(selectTransition.Consume(false, 1.01), "transition release is consumed");
 Check(selectTransition.Consume(true, 1.02), "rapid re-press cannot open More Options after currently playing");
@@ -124,7 +134,7 @@ Check(library.Contains("GoToPreviousSection, hide: hideJumpHint") &&
       library.Contains("hideJumpHint = !pages && !_remoteSource && MenuState == MenuState.Library"),
       "hide the duplicate help slot but retain pages and both bindings");
 int cleanup = navigator.IndexOf("previousPress.Action == MenuAction.Select && previousPress.Player == player");
-Check(cleanup >= 0 && cleanup < navigator.IndexOf("select && _selectTransition.Consume"),
+Check(cleanup >= 0 && cleanup < navigator.IndexOf("transition.Consume"),
     "a fresh Select press clears stale interception for its player");
 Check(popup.Contains("\"RandomSong\", \"YouTubeMusic\", \"BackToTop\""), "YouTube Music follows Random Song");
 Check(!library.Contains("MenuAction.Orange, \"Menu.MusicLibrary.MoreOptions\"") &&
@@ -146,9 +156,9 @@ Check(navigator.Contains("if (isCurrent?.Invoke() == false) return;") &&
       popupBase.Contains("ReferenceEquals(_ownedNavigationScheme, scheme)") &&
       library.Contains("ReferenceEquals(_libraryNavigationScheme, scheme)"), "closed or replaced owners cannot push deferred schemes");
 Check(navigator.Contains("ReferenceEquals(current, scheme)") && navigator.Contains("ConsumeCancelled(modifierKey, input.Button)"), "scheme lifetime guard");
-Check(navigator.Contains("select && _selectTransition.Consume(input.Button, input.Time)") &&
-      navigator.Contains("_selectTransition.Begin(input.Time)") &&
-      navigator.Contains("if (ReferenceEquals(previous, current))\n                        _selectTransition.Reset();"), "Select transition guard only survives a scheme change");
+Check(navigator.Contains("select ? _selectTransitions.For(player) : null") &&
+      navigator.Contains("transition.Begin(input.Time)") &&
+      navigator.Contains("if (ReferenceEquals(previous, current))\n                        transition.Reset();"), "Select transition guard only survives a scheme change");
 Check(helpBar.Contains("entry.Action == scheme.ReleaseModifier && !_modifierVisible"), "unavailable modifier hint hidden");
 if (library.Contains("ExecuteDesktopShortcut"))
 {
