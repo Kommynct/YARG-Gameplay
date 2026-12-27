@@ -269,6 +269,9 @@ if [ "${1:-}" = "--yarg-package-check" ]; then
     test -f "$APPDIR/usr/lib/yarg/UnityPlayer.so"
     test -f "$APPDIR/usr/lib/yarg/YARG_Data/StreamingAssets/ChartPlugins/Autochart/worker.cjs"
     test -f "$APPDIR/usr/lib/libhidapi-hidraw.so.0"
+    test -s "$APPDIR/usr/lib/yarg/YARG_Data/Managed/Minis.dll"
+    test -s "$APPDIR/usr/lib/yarg/YARG_Data/Managed/Minis.Backend.dll"
+    test -s "$APPDIR/usr/lib/yarg/YARG_Data/Plugins/libRtMidi.so"
     test -f "$APPDIR/usr/lib/yarg/YARG_Data/Plugins/libvlc.so.12"
     test -f "$APPDIR/usr/lib/libusb-1.0.so.0"
     python3 -c 'import ctypes; ctypes.CDLL("libhidapi-hidraw.so.0"); ctypes.CDLL("libvlc.so.12"); ctypes.CDLL(__import__("os").environ["APPDIR"] + "/usr/lib/yarg/YARG_Data/Plugins/libVLCUnityPlugin.so"); usb = ctypes.CDLL("libusb-1.0.so.0"); usb.libusb_init; usb.libusb_set_log_cb'
