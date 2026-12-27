@@ -1127,6 +1127,11 @@ namespace YARG.Menu.MusicLibrary
         protected void Update()
         {
             UpdateRemoteLibrary();
+            RefreshPendingNavigation();
+        }
+
+        private void RefreshPendingNavigation()
+        {
             if (_needsNavigationSchemeRefresh && !IsNavigationSchemeBlocked())
             {
                 _needsNavigationSchemeRefresh = false;
