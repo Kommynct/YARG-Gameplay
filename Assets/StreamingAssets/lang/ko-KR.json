@@ -1379,7 +1379,7 @@
             },
             "WaitForSongVideo": {
                 "Name": "Wait For Song Videos When Seeking",
-                "Description": "Waits for a song-specific video background to finish seeking when restarting/changing sections in practice or seeking a replay."
+                "Description": "곡과 함께 동영상을 시작해야 하는 경우 최대 5초 동안 기다립니다. 연습 모드에서 구간을 다시 시작하거나 변경할 때와 리플레이에서 재생 위치를 옮길 때도 동영상이 동기화될 때까지 기다립니다."
             },
             "WrapAroundNavigation": {
                 "Name": "Wrap-Around Navigation",

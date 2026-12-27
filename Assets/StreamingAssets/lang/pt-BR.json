@@ -1642,7 +1642,7 @@
             },
             "WaitForSongVideo": {
                 "Name": "Esperar por Vídeo ao Navegar",
-                "Description": "Espera por um fundo de vídeo específico para terminar a busca ao reiniciar/alterar seções na prática ou à procura de um replay."
+                "Description": "Aguarda até cinco segundos se o vídeo precisar começar junto com a música. Também aguarda a sincronização do vídeo ao reiniciar ou mudar de seção no treino ou ao avançar ou voltar em um replay."
             },
             "WrapAroundNavigation": {
                 "Name": "Navegação Circular",

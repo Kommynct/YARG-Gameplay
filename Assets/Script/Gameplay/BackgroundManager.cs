@@ -859,6 +859,8 @@ namespace YARG.Gameplay
             }
         }
 
+        internal bool ShouldWaitForVideoStart() => _video?.ShouldWaitForStart() == true;
+
         private void Update()
         {
             _video?.Update();

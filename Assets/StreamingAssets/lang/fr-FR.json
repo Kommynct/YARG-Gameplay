@@ -1663,7 +1663,7 @@
             },
             "WaitForSongVideo": {
                 "Name": "Attente des vidéos en chargement",
-                "Description": "Attend qu'un arrière-plan vidéo spécifique à une musique finisse de charger en redémarrant/changeant de sections en entraînement ou en chargeant une rediffusion."
+                "Description": "Attend jusqu’à cinq secondes si la vidéo doit démarrer avec le morceau. Attend aussi que la vidéo se synchronise au redémarrage ou au changement de section en entraînement, ou lors d’un déplacement dans un replay."
             },
             "WrapAroundNavigation": {
                 "Name": "Navigation circulaire",
