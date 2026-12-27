@@ -39,6 +39,12 @@ public class YargVideoPlayer : MonoBehaviour
         // thread_count - 1 frames, and at 24-30fps that delay is the whole offset the video would
         // otherwise sit behind the song at. No seek or resume timing can shift it.
         ":avcodec-threads=1",
+#if UNITY_STANDALONE_LINUX || UNITY_EDITOR_LINUX
+        // The packaged avcodec VP8 path can advance the clock for seconds
+        // after a seek without presenting pictures. Prefer the bundled VPx
+        // decoder, retaining normal module selection for other formats.
+        ":codec=vpx,any",
+#endif
         // The same for AV1. dav1d sizes its threads to the CPU count, and its frame delay with them:
         // up to 8 frames, past the 100ms of caching below, so on a many-core machine most pictures
         // arrive after their display time and are dropped. One thread decodes these sizes in real
