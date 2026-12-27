@@ -452,6 +452,17 @@ send({type:'error',message:'unsupported'});
         var values = new[] { "spaces and 'quotes'", "double\"quote", "trailing\\", "$(touch nope)", "`noop`", "\\\"" };
         var output = await WorkerProcess.Run(Node, new[] { echo }.Concat(values), Root, null, null, Token, 10);
         Check(JArray.Parse(output).Select(t => (string)t).SequenceEqual(values), "process arguments remain literal, including shell syntax and quotes");
+        // The first read ends three bytes into a four-byte scalar. The next
+        // 4096 bytes produce 4097 UTF-16 units including the surrogate pair.
+        string boundary = new string('a', 4093) + "🎸" + new string('b', 4095);
+        using (var pipe = new MemoryStream(System.Text.Encoding.UTF8.GetBytes(boundary)))
+        {
+            string delivered = null;
+            var tail = await WorkerProcess.ReadLines(pipe, line => delivered = line, Token);
+            Check(delivered == boundary && tail == boundary, "worker UTF-8 survives a full buffer after a partial scalar");
+        }
+        using (var pipe = new MemoryStream(new byte[] { 65, 0xf0, 0x9f }))
+            Check(await WorkerProcess.ReadLines(pipe, null, Token) == "A\uFFFD", "truncated UTF-8 is not silently dropped");
         double progress = 0;
         await WorkerProcess.Run(Node, new[] { "-e", "console.error('yarg-download|vp9|none|1024|4096|NA');" },
             Root, null, null, Token, onErrorLine: line =>
@@ -498,22 +509,23 @@ send({type:'error',message:'unsupported'});
             {
                 WorkerProcess.ResolveExecutable("nice");
                 WorkerProcess.ResolveExecutable("taskset");
-                var foreground = await WorkerProcess.Run(Node, new[] { "-p", "require('node:os').getPriority()" },
-                    Root, null, null, Token, 10);
-                int foregroundPriority = int.Parse(foreground, CultureInfo.InvariantCulture);
+                // Niceness is per-thread on Linux. A different Node process may
+                // have been launched by a different thread or reprioritized by the desktop.
+                var stat = File.ReadAllText("/proc/thread-self/stat");
+                int inherited = int.Parse(stat.Substring(stat.LastIndexOf(')') + 2).Split(' ')[16], CultureInfo.InvariantCulture);
+                var priority = await WorkerProcess.Run("nice", Array.Empty<string>(), Root, null, null, Token, 10, background: true);
+                int backgroundPriority = int.Parse(priority, CultureInfo.InvariantCulture);
+                Check(backgroundPriority >= Math.Min(inherited + 12, 19),
+                    $"Linux worker reduces priority from its launching thread (nice {inherited} to {backgroundPriority})");
+
                 WorkerProcess.FrameBudget.SetGameplay(true);
                 try
                 {
-                var scheduling = await WorkerProcess.Run(Node, new[]
-                {
-                    "-e", "console.log(JSON.stringify([require('node:os').getPriority(),require('node:os').availableParallelism()]));"
-                }, Root, null, null, Token, 10, background: true, limitCpu: true);
-                var result = JArray.Parse(scheduling);
-                int backgroundPriority = (int)result[0];
-                int allowedCpus = (int)result[1];
-                // Linux nice adds to the inherited niceness and caps the result at 19.
-                Check(backgroundPriority >= Math.Min(foregroundPriority + 12, 19) && allowedCpus <= 4,
-                    $"Linux chart worker has reduced priority and a bounded gameplay CPU set (nice {foregroundPriority} to {backgroundPriority}, {allowedCpus} CPUs)");
+                    var scheduling = await WorkerProcess.Run(Node, new[] { "-p", "require('node:os').availableParallelism()" },
+                        Root, null, null, Token, 10, background: true, limitCpu: true);
+                    int allowedCpus = int.Parse(scheduling, CultureInfo.InvariantCulture);
+                    Check(allowedCpus is > 0 and <= 4,
+                        $"Linux chart worker has a bounded gameplay CPU set ({allowedCpus} CPUs)");
                 }
                 finally { WorkerProcess.FrameBudget.SetGameplay(false); }
             }
@@ -612,6 +624,19 @@ send({type:'error',message:'unsupported'});
             ["contents"] = new JArray(new JObject { ["musicResponsiveListItemRenderer"] = alternate },
                 new JObject { ["continuationCommand"] = new JObject { ["token"] = "command-page" } })
         });
+        var mixed = new JObject { ["contents"] = new JArray(
+            new JObject { ["continuationCommand"] = new JObject { ["token"] = "other" } }, shelf) };
+        Check(YouTubeMusicProvider.Parse(mixed).Continuation == "next-page",
+            "shelf pagination takes precedence over an earlier command");
+        foreach (var invalid in new[] { "3:60", "1:60:00" })
+        {
+            alternate["flexColumns"][1]["musicResponsiveListItemFlexColumnRenderer"]["text"]["runs"][2]["text"] = invalid;
+            var fallback = YouTubeMusicProvider.Parse(new JObject
+            {
+                ["contents"] = new JObject { ["musicResponsiveListItemRenderer"] = alternate }
+            });
+            Check(fallback.Tracks.Single().DurationSeconds == 3723, "invalid time falls back to fixed columns: " + invalid);
+        }
         var parsed = alternatePage.Tracks.Single();
         Check(parsed.VideoId == "zyxwvutsrqp" && parsed.DurationSeconds == 3723 && parsed.ArtworkUrl == "wide.jpg" &&
             alternatePage.Continuation == "command-page", "search supports nested video identities, fixed-column durations and the widest artwork");
