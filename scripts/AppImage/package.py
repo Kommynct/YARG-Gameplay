@@ -113,6 +113,24 @@ provenance = dict(line.split("=", 1) for line in (repo / "vlc/BUILT_WITH").read_
 for name in ("libvlcsharp", "vlc-unity"):
     if lock[name + "-source"]["version"] != provenance[name]:
         raise SystemExit("Source archive revision does not match vlc/BUILT_WITH for " + name)
+# Minis reads the original RtMidiWrapper fields directly. Pin the upstream
+# error lifetime fix before the wrapper ABI changed. Replace only the staged
+# Linux plugin, leaving the locked Unity package and other platforms intact.
+midi_plugin = vlc_destination / 'libRtMidi.so'
+if not is_elf(midi_plugin) or midi_plugin.is_symlink():
+    raise RuntimeError('Expected a native RtMidi player plugin.')
+midi_source = staging / 'rtmidi'
+midi_source.mkdir()
+midi_archive = download(lock['rtmidi-source'], staging / 'rtmidi-source.tar.gz')
+with tarfile.open(midi_archive) as archive:
+    prefix = 'rtmidi-' + lock['rtmidi-source']['version'] + '/'
+    for filename in ['RtMidi.cpp', 'RtMidi.h', 'rtmidi_c.cpp', 'rtmidi_c.h', 'LICENSE']:
+        (midi_source / filename).write_bytes(archive.extractfile(prefix + filename).read())
+shutil.copy2(midi_source / 'LICENSE', notices / 'RtMidi-LICENSE')
+run('g++', '-std=c++11', '-O2', '-fPIC', '-shared', '-D__LINUX_ALSA__', '-pthread',
+    '-Wl,-z,defs', '-o', midi_plugin, 'RtMidi.cpp', 'rtmidi_c.cpp', '-lasound', cwd=midi_source)
+(appdir / 'usr/share/yarg-midi.conf').write_text('seq.?default { type hw }\n')
+
 node_archive = download(lock['node'], staging / 'node.tar.xz')
 node_root = libdir / 'node'
 node_root.mkdir()
@@ -299,6 +317,11 @@ for host_alsa in /usr/lib/x86_64-linux-gnu/libasound.so.2 /lib/x86_64-linux-gnu/
         break
     fi
 done
+# PCM-only ALSA overrides can omit the sequencer. ALSA's ? modifier
+# supplies only a missing key, preserving explicit routes and PCM settings.
+if [ -n "${ALSA_CONFIG_PATH:-}" ]; then
+    export ALSA_CONFIG_PATH="$ALSA_CONFIG_PATH:$APPDIR/usr/share/yarg-midi.conf"
+fi
 # Unity needs an explicit Wayland flag when both display backends are available.
 case ${SDL_VIDEODRIVER:-wayland} in
     wayland)
@@ -321,11 +344,13 @@ exec ./YARG "$@"
 (appdir / 'AppRun').write_text(launcher)
 (appdir / 'AppRun').chmod(0o755)
 (bindir / 'YARG').symlink_to('../../AppRun')
+run('python3', repo / 'scripts/AppImage/test-midi.py', appdir)
 
 # Ship preferred source alongside the binary artifact for redistributed distro
 # libraries/tools. Never replace a required source archive with a URL-only offer.
 source_root = staging / 'corresponding-source'
 source_root.mkdir()
+shutil.move(midi_archive, source_root / midi_archive.name)
 for name in ['vlc-unity-source', 'libvlcsharp-source']:
     source_file = download(lock[name], source_root / (name + '.tar.gz'))
     with tarfile.open(source_file) as archive:
