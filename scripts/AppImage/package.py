@@ -356,7 +356,9 @@ urllib.request.urlretrieve('https://raw.githubusercontent.com/AppImage/type2-run
 environment = dict(os.environ, ARCH='x86_64', APPIMAGE_EXTRACT_AND_RUN='1')
 run(str(tool), '--runtime-file', str(runtime), str(appdir), str(appimage), env=environment)
 source_archive = output / ('YARG-RemoteLibrary-' + commit[:8] + '-Corresponding-Source.tar.gz')
-with tarfile.open(source_archive, 'w:gz') as archive:
+# The enclosed sources are already compressed. Keep the gzip container
+# without spending another deflate pass on hundreds of MiB of archives.
+with tarfile.open(source_archive, 'w:gz', compresslevel=0) as archive:
     archive.add(source_root, arcname='corresponding-source')
 shutil.copy2(repo / 'scripts/AppImage/65-santroller-hidraw.rules', output)
 # Basenames allow verification after extracting the downloaded artifact.
