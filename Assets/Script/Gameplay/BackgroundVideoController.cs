@@ -135,7 +135,7 @@ namespace YARG.Gameplay
         // after a pause. At normal speed the existing start seek is enough.
         private bool SeekOnResume =>
 #if UNITY_STANDALONE_LINUX || UNITY_EDITOR_LINUX
-            _videoPlayer.usingVlc && !ParksForRate;
+            _followsSong && _videoPlayer.usingVlc && !ParksForRate;
 #else
             false;
 #endif
