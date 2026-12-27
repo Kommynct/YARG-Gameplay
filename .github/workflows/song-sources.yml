@@ -1,0 +1,22 @@
+name: Song source packs
+on:
+  push:
+    branches: [fix/song-source-index, combined]
+    paths:
+      - 'Assets/Script/Song/SongSource*.cs'
+      - 'Assets/Editor/SourceIconsBuilder.cs'
+      - 'Tests/Gameplay/SongSources/**'
+      - '.github/workflows/song-sources.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  source-packs:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-dotnet@v5
+        with:
+          dotnet-version: '10.0.x'
+      - run: dotnet run --configuration Release --project Tests/Gameplay/SongSources/SongSources.Tests.csproj

@@ -2,7 +2,6 @@
 using System.Collections.Generic;
 using System.Diagnostics.CodeAnalysis;
 using System.IO;
-using System.IO.Compression;
 using Cysharp.Threading.Tasks;
 using Newtonsoft.Json;
 using Newtonsoft.Json.Linq;
@@ -113,7 +112,7 @@ namespace YARG.Song
             }
         }
 
-        public const string SOURCE_REPO_FOLDER = "OpenSource-master";
+        public const string SOURCE_REPO_FOLDER = SongSourcePack.Repository;
 #if UNITY_EDITOR
         // The editor does not track the contents of folders that end in ~,
         // so use this to prevent Unity from stalling due to importing freshly-downloaded sources
@@ -123,17 +122,8 @@ namespace YARG.Song
 #endif
         public static readonly string CustomSourcesFolder = Path.Combine(CustomContentManager.CustomizationDirectory, "icons");
 
-        private static readonly string[] SourceTypes =
-        {
-            "base", "extra"
-        };
-
-        private static readonly string[] SourceRoots =
-        {
-            CustomSourcesFolder, // Prioritize user-supplied sources
-            Path.Combine(SourcesFolder, SOURCE_REPO_FOLDER, "base", "icons"),
-            Path.Combine(SourcesFolder, SOURCE_REPO_FOLDER, "extra", "icons"),
-        };
+        private static readonly string CacheFolder = Path.Combine(PathHelper.PersistentDataPath, "song-sources");
+        private static string[] SourceRoots;
 
         private const string SOURCE_COMMIT_URL =
             "https://api.github.com/repos/YARC-Official/OpenSource/commits?per_page=1";
@@ -173,11 +163,8 @@ namespace YARG.Song
 
         private static async UniTask DownloadSources()
         {
-            // Create the sources folder if it doesn't exist
-            Directory.CreateDirectory(SourcesFolder);
-
-            // Look for the current version
-            string sourceVersionPath = Path.Combine(SourcesFolder, "version.txt");
+            // StreamingAssets can be read-only, including on a mounted AppImage.
+            string sourceVersionPath = Path.Combine(CacheFolder, "version.txt");
             string currentVersion = null;
             try
             {
@@ -220,8 +207,8 @@ namespace YARG.Song
             }
 
             // If up to date, finish
-            var repoDir = Path.Combine(SourcesFolder, SOURCE_REPO_FOLDER);
-            if (newestVersion == currentVersion && Directory.Exists(repoDir))
+            var repoDir = Path.Combine(CacheFolder, SOURCE_REPO_FOLDER);
+            if (newestVersion == currentVersion && SongSourcePack.IsComplete(repoDir))
             {
                 return;
             }
@@ -230,53 +217,14 @@ namespace YARG.Song
             try
             {
                 // Download
-                string zipPath = Path.Combine(SourcesFolder, "update.zip");
-                using (var request = UnityWebRequest.Get(SOURCE_ZIP_URL))
-                {
-                    await request.SendWebRequest();
-                    if (request.result == UnityWebRequest.Result.Success)
-                    {
-                        await File.WriteAllBytesAsync(zipPath, request.downloadHandler.data);
-                    }
-                    else
-                    {
-                        throw new Exception($"Download failed: {request.error}");
-                    }
-                }
+                using var request = UnityWebRequest.Get(SOURCE_ZIP_URL);
+                await request.SendWebRequest();
+                if (request.result != UnityWebRequest.Result.Success)
+                    throw new IOException($"Download failed: {request.error}");
 
-                // Delete the old folder
-                if (Directory.Exists(repoDir))
-                {
-                    Directory.Delete(repoDir, true);
-                }
-
-                // Extract the base and extras folder
-                ZipFile.ExtractToDirectory(zipPath, SourcesFolder);
-
-                // Delete the random folders
-                var ignoreFolder = Path.Combine(repoDir, "ignore");
-                if (Directory.Exists(ignoreFolder))
-                {
-                    Directory.Delete(ignoreFolder, true);
-                }
-
-                var githubFolder = Path.Combine(repoDir, ".github");
-                if (Directory.Exists(githubFolder))
-                {
-                    Directory.Delete(githubFolder, true);
-                }
-
-                // Delete the random files
-                foreach (var file in Directory.EnumerateFiles(repoDir))
-                {
-                    File.Delete(file);
-                }
-
-                // Create the version txt
-                await File.WriteAllTextAsync(Path.Combine(SourcesFolder, "version.txt"), newestVersion);
-
-                // Delete the zip
-                File.Delete(zipPath);
+                byte[] data = request.downloadHandler.data;
+                await UniTask.RunOnThreadPool(() => SongSourcePack.Install(data, CacheFolder));
+                await File.WriteAllTextAsync(sourceVersionPath, newestVersion);
             }
             catch (Exception e)
             {
@@ -286,6 +234,10 @@ namespace YARG.Song
 
         private static void ReadSources()
         {
+            string root = SongSourcePack.SelectRoot(Path.Combine(SourcesFolder, SOURCE_REPO_FOLDER),
+                Path.Combine(CacheFolder, SOURCE_REPO_FOLDER));
+            SourceRoots = SongSourcePack.IconRoots(CustomSourcesFolder, root);
+
             // Read custom sources - they are read first so user replacements are prioritized
             // Create the folder if it doesn't exist
             Directory.CreateDirectory(CustomSourcesFolder);
@@ -299,12 +251,11 @@ namespace YARG.Song
             }
 
             // Read regular sources
-            foreach (var index in SourceTypes)
+            foreach (var index in SongSourcePack.IndexTypes(root))
             {
                 try
                 {
-                    var indexPath = Path.Combine(SourcesFolder, SOURCE_REPO_FOLDER, index, "index.json");
-                    ReadIndexPath(indexPath);
+                    ReadIndexPath(SongSourcePack.IndexPath(root, index));
                 }
                 catch (Exception e)
                 {
