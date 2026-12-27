@@ -319,6 +319,11 @@ namespace YARG.Gameplay
                 return;
             }
 
+            // Let the initial video seek finish while the song clock is still at
+            // its starting position. The decoder and the rest of Unity keep running.
+            if (!Started && BackgroundManager.ShouldWaitForVideoStart())
+                return;
+
             // Update handlers
             _songRunner.Update();
 

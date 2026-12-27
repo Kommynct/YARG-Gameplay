@@ -62,6 +62,7 @@ namespace YARG.Gameplay
         // which the venue reveals itself and which is never parked or resynced.
         private readonly Image _curtain;
 
+        private VlcStartupGate _startupGate;
         private bool _prepared;
         private bool _videoStarted;
 
@@ -139,6 +140,28 @@ namespace YARG.Gameplay
 #else
             false;
 #endif
+
+        // Apply the same song.ini threshold before and after VLC reports a texture.
+        private double SongVideoOffset
+        {
+            get
+            {
+                double offset = _gameManager.Song.VideoStartTimeSeconds;
+                return Math.Abs(offset) < 0.025 ? 0 : offset;
+            }
+        }
+
+        internal bool ShouldWaitForStart()
+        {
+            if (!_followsSong || _curtain == null || !_videoPlayer.playerEnabled ||
+                !_videoPlayer.usingVlc || !SettingsManager.Settings.WaitForSongVideo.Value)
+                return false;
+
+            // The offset in the controller is only populated once VLC has a texture.
+            double offset = _gameManager.Song.VideoLoop == true ? 0 : SongVideoOffset;
+            return _startupGate.ShouldWait(Time.realtimeSinceStartupAsDouble,
+                _gameManager.GetVideoPlaybackTime(), offset, _prepared, _parkState == ParkState.Seeking);
+        }
 
         public void Update()
         {
@@ -245,10 +268,8 @@ namespace YARG.Gameplay
         // Some video player properties, such as the length, are only valid once it is prepared.
         private void OnVideoPrepared(YargVideoPlayer player)
         {
-            // Start time is considered set if it is greater than 25 ms in either direction
             // End time is only set if it is greater than 0
             // Video will only loop if its length is less than 85% of the song's length
-            const double startTimeThreshold = 0.025;
             const double endTimeThreshold = 0;
             const double dontLoopThreshold = 0.85;
 
@@ -258,12 +279,9 @@ namespace YARG.Gameplay
 
             if (_followsSong && !songForcesLoop)
             {
-                _videoStartTime = _gameManager.Song.VideoStartTimeSeconds;
+                _videoStartTime = SongVideoOffset;
                 _videoEndTime = _gameManager.Song.VideoEndTimeSeconds;
                 _videoLeadSeconds = player.pipelineLeadSeconds;
-
-                if (Math.Abs(_videoStartTime) < startTimeThreshold)
-                    _videoStartTime = 0;
 
                 // Clamped: a negative start time delays the start rather than naming a position
                 // before the file begins. Unity's player freezes on its first frame if seeked

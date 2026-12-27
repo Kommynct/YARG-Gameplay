@@ -1642,7 +1642,7 @@
             },
             "WaitForSongVideo": {
                 "Name": "Attesa dei Video dei Brani Durante La Ricerca",
-                "Description": "Aspetta per la fine di uno specifico video del brano quando si riavvia/cambia la sezione durante la pratica o durante la ricerca di un replay."
+                "Description": "Attende fino a cinque secondi se il video deve iniziare insieme al brano. Attende anche la sincronizzazione del video quando riavvii o cambi sezione in modalità pratica o ti sposti in un replay."
             },
             "WrapAroundNavigation": {
                 "Name": "Navigazione Circolare",

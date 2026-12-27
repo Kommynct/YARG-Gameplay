@@ -2903,7 +2903,7 @@
             },
             "WaitForSongVideo": {
                 "Name": "Wait For Song Videos When Seeking",
-                "Description": "Waits for a song-specific video background to finish seeking when restarting/changing sections in practice or seeking a replay."
+                "Description": "Waits up to five seconds for a song video needed at startup. Also waits for video seeks when restarting or changing practice sections or seeking in a replay."
             },
             "AllowRemoteContent": {
                 "Name": "Allow Remote Content",

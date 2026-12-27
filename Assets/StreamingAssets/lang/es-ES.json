@@ -1642,7 +1642,7 @@
             },
             "WaitForSongVideo": {
                 "Name": "Esperar Video al Avanzar o Retroceder",
-                "Description": "Hace una pausa hasta que el video de fondo de la canción esté sincronizado al reiniciar, cambiar sección en práctica o adelantar una repetición."
+                "Description": "Espera hasta cinco segundos si el vídeo de la canción debe empezar de inmediato. También espera a que el vídeo se sincronice al reiniciar o cambiar de sección en la práctica o al saltar a otro punto de una repetición."
             },
             "WrapAroundNavigation": {
                 "Name": "Navegación Circular",

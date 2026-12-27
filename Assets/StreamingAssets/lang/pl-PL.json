@@ -1642,7 +1642,7 @@
             },
             "WaitForSongVideo": {
                 "Name": "Poczekaj na tło wideo podczas przewijania",
-                "Description": "Jeśli tło wideo jest dołączone do utworu, czeka na przewinięcie wideo podczas restartowania, zmieniania sekcji do ćwiczenia, lub przewijania powtórki."
+                "Description": "Jeśli film ma się rozpocząć razem z utworem, gra czeka na niego do pięciu sekund. Czeka też na synchronizację filmu przy ponownym rozpoczęciu lub zmianie sekcji w trybie ćwiczeń oraz przy przewijaniu powtórki."
             },
             "WrapAroundNavigation": {
                 "Name": "Nawigacja dookoła",

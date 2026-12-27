@@ -1642,7 +1642,7 @@
             },
             "WaitForSongVideo": {
                 "Name": "Wait For Song Videos When Seeking",
-                "Description": "Waits for a song-specific video background to finish seeking when restarting/changing sections in practice or seeking a replay."
+                "Description": "曲の開始時に動画が必要な場合は、最大5秒間待ちます。練習でセクションをやり直したり変更したりするときや、リプレイの再生位置を変えるときも、動画の同期を待ちます。"
             },
             "WrapAroundNavigation": {
                 "Name": "Wrap-Around Navigation",
