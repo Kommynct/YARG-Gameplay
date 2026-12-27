@@ -28,5 +28,10 @@
     "version": "71e10c001d53b147ac12ab5af954e22e3c6b3e80",
     "url": "https://codeload.github.com/videolan/libvlcsharp/tar.gz/71e10c001d53b147ac12ab5af954e22e3c6b3e80",
     "sha256": "c6227de9f4794af4b653cc92021fe4b20c225eb70d982f5b7ba748f3bb4b65b3"
+  },
+  "rtmidi-source": {
+    "version": "49fbb64071e30fbc23d3c0fcecb556e73c80622b",
+    "url": "https://codeload.github.com/thestk/rtmidi/tar.gz/49fbb64071e30fbc23d3c0fcecb556e73c80622b",
+    "sha256": "8f9743eb534cce6979dacce057b3c3eca61467d9be29504d8c35ba2025794bd2"
   }
 }
