@@ -114,3 +114,13 @@ Providing authentication does not guarantee that YouTube will accept a hosted
 runner. If it does not, an explicitly supplied authorized original can exercise
 the separate local-media acquisition source, but that must be reported as a
 local-media test rather than a successful YouTube download.
+
+### Headless MIDI initialization
+
+The pinned Minis backend tries to open the ALSA sequencer at editor load. The
+hosted runner has no sequencer. In the disposable checkout, prepare-minis.sh
+embeds the locked package and removes only Editor from the backend assembly's
+platform list. The device layouts and inspector remain available. No C# source
+is edited. The AppImage check requires both managed assemblies and libRtMidi.
+When updating Minis, recheck the assembly references and remove the override
+once the backend supports skipping device discovery during batch builds.
