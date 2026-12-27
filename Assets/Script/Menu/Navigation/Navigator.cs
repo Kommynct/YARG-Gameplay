@@ -313,7 +313,7 @@ namespace YARG.Menu.Navigation
             }
 
             var transition = select ? _selectTransitions.For(player) : null;
-            if (transition != null && transition.Consume(input.Button, input.Time))
+            if (transition != null && transition.Consume(input.Button, input.Time, Time.unscaledTimeAsDouble))
                 return;
 
             var modifierKey = (player, (MenuAction)input.Action);
@@ -365,7 +365,7 @@ namespace YARG.Menu.Navigation
                 if (select)
                 {
                     _schemeStack.TryPeek(out var previous);
-                    transition.Begin(input.Time);
+                    transition.Begin(input.Time, Time.unscaledTimeAsDouble);
                     StartNavigationHold(context);
 
                     // Only a Select that changes the foreground scheme consumes the input burst.

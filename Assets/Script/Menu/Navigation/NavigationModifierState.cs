@@ -68,24 +68,33 @@ namespace YARG.Menu.Navigation
         internal const double QuietSeconds = 0.12;
 
         private double _until;
+        private double _frameUntil;
         private bool _awaitingRelease;
         private bool _active;
 
-        public void Begin(double time)
+        public void Begin(double time, double frameTime = 0)
         {
             _active = true;
             _awaitingRelease = true;
+            SetDeadline(time, frameTime);
+        }
+
+        // Device timestamps preserve spacing within a batch. Bound suppression
+        // by unscaled frame time too, in case the event clock stalls or rewinds.
+        private void SetDeadline(double time, double frameTime)
+        {
             _until = time + QuietSeconds;
+            _frameUntil = frameTime + QuietSeconds;
         }
 
         public void Reset() => _active = false;
 
-        public bool Consume(bool pressed, double time)
+        public bool Consume(bool pressed, double time, double frameTime = 0)
         {
             if (!_active) return false;
 
             // A late release starts the quiet interval too. A lost release cannot lock Select.
-            if ((pressed || !_awaitingRelease) && time >= _until)
+            if ((pressed || !_awaitingRelease) && (time >= _until || frameTime >= _frameUntil))
             {
                 Reset();
                 return false;
@@ -96,7 +105,7 @@ namespace YARG.Menu.Navigation
             if (_awaitingRelease && !pressed)
             {
                 _awaitingRelease = false;
-                _until = time + QuietSeconds;
+                SetDeadline(time, frameTime);
             }
             return true;
         }

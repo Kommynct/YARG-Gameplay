@@ -31,6 +31,14 @@ namespace YARG.Input.Bindings
             _suppressedController = null;
         }
 
+        // Disabled bindings still update State, but their releases don't fire.
+        // Retain real holds and never synthesize a press on re-enable.
+        internal void ForgetReleasedButtons()
+        {
+            foreach (var pressed in _pressedButtons.Values)
+                pressed.RemoveWhere(button => !button.State);
+        }
+
         public void Add(RuntimeBindingSet source)
         {
             if (_sources.Contains(source))
@@ -205,6 +213,9 @@ namespace YARG.Input.Bindings
         {
             if (source.Controller == _suppressedController)
             {
+                // A press delivered before suppression may end during it.
+                if (!input.Button && _pressedButtons.TryGetValue(input.Action, out var held))
+                    held.Remove(button);
                 return;
             }
 

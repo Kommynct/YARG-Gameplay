@@ -68,6 +68,18 @@ selectTransition.Begin(6);
 selectTransition.Reset();
 Check(!selectTransition.Consume(true, 6.01), "unchanged scheme does not debounce Select");
 
+// Both edges can have the same timestamp, including after a device clock reset.
+selectTransition.Begin(100, 10);
+Check(selectTransition.Consume(false, 100, 10.01), "original release");
+Check(selectTransition.Consume(true, 0, 10.02), "rewind must not leak a duplicate");
+Check(!selectTransition.Consume(true, 0, 10.14), "rewind cannot starve the next tap");
+selectTransition.Begin(0, 11);
+Check(!selectTransition.Consume(true, 0, 11.13), "frozen clock and missing release");
+selectTransition.Begin(0, 12);
+Check(selectTransition.Consume(false, 0, 14), "late release with frozen time");
+Check(selectTransition.Consume(true, 0, 14.01), "late bounce");
+Check(!selectTransition.Consume(true, 0, 14.13), "fresh press after late bounce");
+
 // Five physical Select taps, including a brief release bounce and a split press.
 int taps = 0;
 foreach (var (time, down) in new[] { (0, true), (190, false), (496, true), (653, false),
@@ -156,7 +168,7 @@ Check(navigator.Contains("if (isCurrent?.Invoke() == false) return;") &&
       library.Contains("ReferenceEquals(_libraryNavigationScheme, scheme)"), "closed or replaced owners cannot push deferred schemes");
 Check(navigator.Contains("ReferenceEquals(current, scheme)") && navigator.Contains("ConsumeCancelled(modifierKey, input.Button)"), "scheme lifetime guard");
 Check(navigator.Contains("select ? _selectTransitions.For(player) : null") &&
-      navigator.Contains("transition.Begin(input.Time)") &&
+      navigator.Contains("transition.Begin(input.Time, Time.unscaledTimeAsDouble)") &&
       navigator.Contains("if (ReferenceEquals(previous, current))\n                        transition.Reset();"), "Select transition guard only survives a scheme change");
 Check(helpBar.Contains("entry.Action == scheme.ReleaseModifier && !_modifierVisible"), "unavailable modifier hint hidden");
 if (library.Contains("ExecuteDesktopShortcut"))

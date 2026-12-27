@@ -502,6 +502,7 @@ namespace YARG.Input
 
         public void EnableInputs()
         {
+            _menuInputAggregator.ForgetReleasedButtons();
             _inputsEnabled = true;
 
             foreach (var bindings in _activeGameplayRuntimeBindings.Values)
