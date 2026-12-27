@@ -109,8 +109,7 @@ namespace YARG.Gameplay
                     if (stamp == null || _stamp != stamp || _censored != censored ||
                         !double.IsFinite(_trailingStart))
                     {
-                        _onset = song.FindIntroAudio();
-                        _trailingStart = song.FindTrailingSilence();
+                        (_onset, _trailingStart) = song.AnalyzeSilence();
                         _stamp = stamp;
                         _censored = censored;
                     }

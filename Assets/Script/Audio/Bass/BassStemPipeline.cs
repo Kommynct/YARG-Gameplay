@@ -1,5 +1,6 @@
 #nullable enable
 using System;
+using System.Buffers;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
@@ -206,49 +207,54 @@ namespace YARG.Audio.BASS
 
         // One source may represent several stems in a multichannel file. Analyze the
         // unprocessed source once, before the playback mixer starts pulling samples.
-        internal double FindIntroAudio()
+        internal (double Onset, double TrailingStart) AnalyzeSilence()
         {
+            const double introLimit = 20;
             var sources = new HashSet<int>();
-            var samples = new float[8192];
-            double earliest = 20;
-            double onset = double.NaN;
-            foreach (var stem in _stemDatas)
+            double earliest = introLimit;
+            double latest = 0;
+            var samples = ArrayPool<float>.Shared.Rent(65536);
+            try
             {
-                int handle = stem.Source.Handle;
-                if (!sources.Add(handle))
+                foreach (var stem in _stemDatas)
                 {
-                    continue;
-                }
+                    int handle = stem.Source.Handle;
+                    if (!sources.Add(handle)) continue;
 
-                if (!TryFindSourceOnset(handle, samples, earliest, out var sourceOnset))
-                {
-                    return double.NaN;
-                }
-
-                if (sourceOnset < earliest)
-                {
-                    earliest = onset = sourceOnset;
-                    if (onset == 0)
+                    // Each scan restores its decoder position. An unreadable boundary
+                    // disables only that skip, not the other end of the song.
+                    if (earliest > 0)
                     {
-                        break;
+                        earliest = TryFindSourceOnset(handle, samples, earliest, out double onset)
+                            ? Math.Min(earliest, onset) : double.NaN;
+                    }
+                    if (!double.IsNaN(latest))
+                    {
+                        latest = TryFindSourceTrailingSilence(handle, samples, latest, out double start)
+                            ? Math.Max(latest, start) : double.NaN;
                     }
                 }
+                return (earliest < introLimit ? earliest : double.NaN, sources.Count > 0 ? latest : double.NaN);
             }
-
-            return onset;
+            finally
+            {
+                ArrayPool<float>.Shared.Return(samples);
+            }
         }
 
         private static bool TryFindSourceOnset(int handle, float[] samples, double limit, out double onset)
         {
             onset = double.PositiveInfinity;
             var info = Bass.ChannelGetInfo(handle);
-            if (info.Channels <= 0 || info.Frequency <= 0 || info.Channels > samples.Length)
+            // Preserve the original analysis window for high-rate multichannel stems.
+            const int introSamples = 8192;
+            if (info.Channels <= 0 || info.Frequency <= 0 || info.Channels > introSamples)
             {
                 return false;
             }
 
             int stride = info.Channels;
-            int framesPerBlock = Math.Min(samples.Length / stride, Math.Max(1, info.Frequency / 20));
+            int framesPerBlock = Math.Min(introSamples / stride, Math.Max(1, info.Frequency / 20));
             int blockSize = framesPerBlock * stride;
             long sampleLimit = (long) Math.Ceiling(limit * info.Frequency) * stride;
             long originalPosition = Bass.ChannelGetPosition(handle);
@@ -293,28 +299,6 @@ namespace YARG.Audio.BASS
             }
 
             return readSucceeded && restoreSucceeded;
-        }
-
-        internal double FindTrailingSilence()
-        {
-            var sources = new HashSet<int>();
-            var samples = new float[65536];
-            double latest = 0;
-            foreach (var stem in _stemDatas)
-            {
-                int handle = stem.Source.Handle;
-                if (!sources.Add(handle))
-                {
-                    continue;
-                }
-
-                if (!TryFindSourceTrailingSilence(handle, samples, latest, out double start))
-                {
-                    return double.NaN;
-                }
-                latest = Math.Max(latest, start);
-            }
-            return sources.Count == 0 ? double.NaN : latest;
         }
 
         private static bool TryFindSourceTrailingSilence(int handle, float[] samples,
