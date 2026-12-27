@@ -33,5 +33,10 @@
     "version": "49fbb64071e30fbc23d3c0fcecb556e73c80622b",
     "url": "https://codeload.github.com/thestk/rtmidi/tar.gz/49fbb64071e30fbc23d3c0fcecb556e73c80622b",
     "sha256": "8f9743eb534cce6979dacce057b3c3eca61467d9be29504d8c35ba2025794bd2"
+  },
+  "hidrogen-source": {
+    "version": "0.5.3",
+    "url": "https://package.openupm.com/com.thenathannator.hidrogen/-/com.thenathannator.hidrogen-0.5.3.tgz",
+    "sha256": "0316e117e38f1325e3e321a24149a8b973750366e32d854ec487e411466b7d37"
   }
 }
