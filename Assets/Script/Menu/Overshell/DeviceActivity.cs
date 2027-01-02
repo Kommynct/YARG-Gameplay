@@ -73,7 +73,7 @@ namespace YARG.Menu.Overshell
             ReleaseAllHolds();
         }
 
-        private void OnEvent(InputEventPtr eventPtr, InputDevice device)
+        private unsafe void OnEvent(InputEventPtr eventPtr, InputDevice device)
         {
             if (InputManager.IsEditorUpdate)
             {
@@ -91,6 +91,27 @@ namespace YARG.Menu.Overshell
                 return;
             }
 
+            // PlasticBand can translate a raw report in place during EnumerateChangedControls.
+            // Unity accepts out-of-order reports from callback devices only in the original
+            // foreign format. Inspect a copy so reading activity cannot drop a press or release.
+            if (device is IInputStateCallbackReceiver && eventPtr.time < device.lastUpdateTime &&
+                eventPtr.IsA<StateEvent>() && StateEvent.From(eventPtr)->stateFormat != device.stateBlock.format)
+            {
+                int size = (int) eventPtr.sizeInBytes;
+                Span<byte> copy = size <= 1024 ? stackalloc byte[size] : new byte[size];
+                new ReadOnlySpan<byte>(eventPtr.data, size).CopyTo(copy);
+                fixed (byte* data = copy)
+                {
+                    ReadActivity(new InputEventPtr((InputEvent*) data), card);
+                }
+                return;
+            }
+
+            ReadActivity(eventPtr, card);
+        }
+
+        private void ReadActivity(InputEventPtr eventPtr, Card card)
+        {
             bool isActive = false;
             foreach (var control in eventPtr.EnumerateChangedControls())
             {

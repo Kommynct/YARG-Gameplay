@@ -1,5 +1,5 @@
 // In a disposable player, await ProbeSelect(player) in the foreground Local
-// library with a fresh menu-enabled player. No physical device is needed.
+// library with a seated menu-enabled player and visible overshell. No physical device is needed.
 using System;
 using System.Linq;
 using Cysharp.Threading.Tasks;
@@ -29,14 +29,14 @@ namespace YARG.Menu.MusicLibrary
             var type = first.GetType().Assembly.GetType("PlasticBand.Devices." + layout + "State", true);
             var queue = typeof(InputSystem).GetMethods()
                 .Single(m => m.Name == "QueueStateEvent" && m.IsGenericMethod).MakeGenericMethod(type);
-            async UniTask Report(InputDevice device, bool down)
+            async UniTask Report(InputDevice device, bool down, double time = -1d)
             {
                 object state = Activator.CreateInstance(type);
                 type.GetField("reportId").SetValue(state, (byte) 1);
                 var dpad = type.GetField("dpad");
                 dpad.SetValue(state, Enum.ToObject(dpad.FieldType, 8));
                 type.GetProperty("select").SetValue(state, down);
-                queue.Invoke(null, new[] { device, state, -1d });
+                queue.Invoke(null, new[] { device, state, time });
                 await UniTask.NextFrame();
                 await UniTask.Delay(30, ignoreTimeScale: true);
             }
@@ -81,6 +81,19 @@ namespace YARG.Menu.MusicLibrary
                 await Report(second, true);
                 await Report(second, false);
                 if (presses != 3) throw new Exception("Suppressed release poisoned Select");
+                await CloseAndSettle();
+
+                // Activity feedback must leave the raw HID format intact for Unity's
+                // timestamp check. A lost release would also mask the other guitar.
+                await Report(first, false);
+                await Report(first, true, first.lastUpdateTime - .0001);
+                if (presses != 4) throw new Exception("Lost late Select press");
+                await Report(first, false, first.lastUpdateTime - .0001);
+                await CloseAndSettle();
+
+                await Report(second, true);
+                await Report(second, false);
+                if (presses != 5) throw new Exception("Late Select release left the action held");
                 await CloseAndSettle();
             }
             finally
